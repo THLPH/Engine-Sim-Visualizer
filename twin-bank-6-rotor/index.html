@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Procedural Twin-Bank 6-Rotor Engine</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #0f1115; font-family: monospace; }
+        #overlay {
+            position: absolute; top: 15px; left: 15px; color: #fff;
+            background: rgba(0,0,0,0.7); padding: 15px 20px; border-radius: 8px;
+            pointer-events: none; border-left: 4px solid #e0218a;
+        }
+        h1 { margin: 0 0 5px 0; font-size: 18px; color: #ff2a9d; }
+        p { margin: 3px 0; font-size: 12px; color: #aaa; }
+    </style>
+</head>
+<body>
+    <div id="overlay">
+        <h1>TWIN-BANK 6-ROTOR (4.2L EQUIV.)</h1>
+        <p>• Left Bank: 3 Rotors (CW) | Right Bank: 3 Rotors (CCW)</p>
+        <p>• Gear Coupling: Left -> Idler -> Central Output <- Right</p>
+        <p>• Left Click + Drag to Orbit | Scroll to Zoom</p>
+    </div>
+
+    <!-- Import Three.js and OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // --- SCENE SETUP ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0e1014);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 18, 32);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.target.set(0, 0, 0);
+
+        // --- LIGHTING ---
+        const ambient = new THREE.AmbientLight(0xffffff, 0.7);
+        scene.add(ambient);
+
+        const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.2);
+        dirLight1.position.set(20, 30, 20);
+        dirLight1.castShadow = true;
+        scene.add(dirLight1);
+
+        const dirLight2 = new THREE.DirectionalLight(0x88bbff, 0.6);
+        dirLight2.position.set(-20, -10, -20);
+        scene.add(dirLight2);
+
+        // --- MATERIALS (Matching Anodized Pink & CNC Billet) ---
+        const magentaAnodized = new THREE.MeshStandardMaterial({
+            color: 0xdf1683,
+            metalness: 0.85,
+            roughness: 0.25,
+            clearcoat: 0.3
+        });
+
+        const billetAluminum = new THREE.MeshStandardMaterial({
+            color: 0xcccccc,
+            metalness: 0.9,
+            roughness: 0.35
+        });
+
+        const darkSteel = new THREE.MeshStandardMaterial({
+            color: 0x333339,
+            metalness: 0.8,
+            roughness: 0.4
+        });
+
+        const brassGear = new THREE.MeshStandardMaterial({
+            color: 0xd4af37,
+            metalness: 0.7,
+            roughness: 0.3
+        });
+
+        // --- PARAMETRIC MATHEMATICS ---
+        const R = 3.2;   // Generating radius
+        const e = 0.45;  // Eccentricity
+        const bankDistance = 8.5; // Distance between bank centers
+        const rotorDepth = 1.6;
+        const plateDepth = 0.4;
+
+        // 1. Epitrochoid Housing Path: x = R*cos(t) + e*cos(3t), y = R*sin(t) + e*sin(3t)
+        function createHousingGeometry() {
+            const shape = new THREE.Shape();
+            const segments = 120;
+            
+            // Outer casing profile
+            shape.moveTo(-R*1.45, -R*1.45);
+            shape.lineTo(R*1.45, -R*1.45);
+            shape.lineTo(R*1.45, R*1.45);
+            shape.lineTo(-R*1.45, R*1.45);
+            shape.closePath();
+
+            // Inner Epitrochoid cutout (Hole)
+            const holePath = new THREE.Path();
+            for (let i = 0; i <= segments; i++) {
+                const t = (i / segments) * Math.PI * 2;
+                const x = (R * Math.cos(t) + e * Math.cos(3 * t));
+                const y = (R * Math.sin(t) + e * Math.sin(3 * t));
+                if (i === 0) holePath.moveTo(x, y);
+                else holePath.lineTo(x, y);
+            }
+            shape.holes.push(holePath);
+
+            return new THREE.ExtrudeGeometry(shape, {
+                depth: rotorDepth,
+                bevelEnabled: true,
+                bevelSegments: 2,
+                steps: 1,
+                bevelSize: 0.08,
+                bevelThickness: 0.08
+            });
+        }
+
+        // 2. Rotor Geometry (Curved 3-lobed Reuleaux triangle)
+        function createRotorGeometry() {
+            const shape = new THREE.Shape();
+            const steps = 60;
+            const rRotor = R * 0.96; // Rotor profile scale
+            
+            for (let i = 0; i <= steps; i++) {
+                const a = (i / steps) * Math.PI * 2;
+                // Flank profile equation
+                const rad = rRotor * (1 - 0.12 * Math.cos(3 * a));
+                const x = rad * Math.cos(a);
+                const y = rad * Math.sin(a);
+                if (i === 0) shape.moveTo(x, y);
+                else shape.lineTo(x, y);
+            }
+
+            // Rotor center bearing cutout
+            const hole = new THREE.Path();
+            hole.absarc(0, 0, 0.9, 0, Math.PI * 2, true);
+            shape.holes.push(hole);
+
+            return new THREE.ExtrudeGeometry(shape, {
+                depth: rotorDepth * 0.96,
+                bevelEnabled: true,
+                bevelSegments: 2,
+                bevelSize: 0.05,
+                bevelThickness: 0.05
+            });
+        }
+
+        // 3. Procedural Spur Gear
+        function createGearMesh(radius, teeth, width, material) {
+            const group = new THREE.Group();
+            const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.92, radius * 0.92, width, 32), material);
+            disc.rotation.x = Math.PI / 2;
+            group.add(disc);
+
+            const toothGeo = new THREE.BoxGeometry(radius * 0.22, (radius * 2 * Math.PI) / teeth * 0.6, width);
+            for (let i = 0; i < teeth; i++) {
+                const angle = (i / teeth) * Math.PI * 2;
+                const tooth = new THREE.Mesh(toothGeo, material);
+                tooth.position.set(Math.cos(angle) * radius * 0.96, Math.sin(angle) * radius * 0.96, 0);
+                tooth.rotation.z = angle;
+                group.add(tooth);
+            }
+            return group;
+        }
+
+        // --- ASSEMBLE ENGINE COMPONENTS ---
+        const housingGeo = createHousingGeometry();
+        const rotorGeo = createRotorGeometry();
+
+        const engineGroup = new THREE.Group();
+        scene.add(engineGroup);
+
+        const rotors = []; // Store rotors for animation
+
+        function buildBank(xOffset, isCounterClockwise) {
+            const bankGroup = new THREE.Group();
+            bankGroup.position.x = xOffset;
+
+            // 3 Rotors per bank
+            for (let i = 0; i < 3; i++) {
+                const z = (i - 1) * (rotorDepth + plateDepth * 1.5);
+
+                // Housing (Magenta)
+                const housing = new THREE.Mesh(housingGeo, magentaAnodized);
+                housing.position.set(0, 0, z - rotorDepth / 2);
+                bankGroup.add(housing);
+
+                // Intermediate/End Billet Plates
+                const plate = new THREE.Mesh(
+                    new THREE.BoxGeometry(R * 3, R * 3, plateDepth),
+                    billetAluminum
+                );
+                plate.position.set(0, 0, z + rotorDepth / 2 + plateDepth / 2);
+                bankGroup.add(plate);
+
+                // Rotor (Dark Steel with gear recesses)
+                const rotor = new THREE.Mesh(rotorGeo, darkSteel);
+                rotor.position.z = z - (rotorDepth * 0.96) / 2;
+                bankGroup.add(rotor);
+
+                rotors.push({
+                    mesh: rotor,
+                    bankSign: isCounterClockwise ? -1 : 1,
+                    phase: i * ((Math.PI * 2) / 3), // 120° eccentric offset
+                    zPos: rotor.position.z
+                });
+            }
+
+            // Eccentric Shaft Core
+            const shaft = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.5, 0.5, 8.5, 32),
+                billetAluminum
+            );
+            shaft.rotation.x = Math.PI / 2;
+            bankGroup.add(shaft);
+
+            engineGroup.add(bankGroup);
+        }
+
+        // Build Left Bank (CW) and Right Bank (CCW)
+        buildBank(-bankDistance / 2, false);
+        buildBank(bankDistance / 2, true);
+
+        // Center Structural Sump / Engine Bed
+        const engineCrankcase = new THREE.Mesh(
+            new THREE.BoxGeometry(bankDistance + 4, 3, 7.5),
+            billetAluminum
+        );
+        engineCrankcase.position.set(0, -R * 1.3, 0);
+        engineGroup.add(engineCrankcase);
+
+        // --- SYNCHRONIZED GEAR DRIVE SYSTEM ---
+        const gearWidth = 0.5;
+        const gearZ = -4.6; // Placed at the rear/front of the engine
+
+        const gearL = createGearMesh(2.2, 22, gearWidth, brassGear);
+        gearL.position.set(-bankDistance / 2, 0, gearZ);
+        engineGroup.add(gearL);
+
+        const gearR = createGearMesh(2.2, 22, gearWidth, brassGear);
+        gearR.position.set(bankDistance / 2, 0, gearZ);
+        engineGroup.add(gearR);
+
+        // Central Transmission Output Shaft & Gear
+        const gearOutRadius = 2.4;
+        const gearOutput = createGearMesh(gearOutRadius, 24, gearWidth, billetAluminum);
+        gearOutput.position.set(0, -1.8, gearZ);
+        engineGroup.add(gearOutput);
+
+        // Idler Gear (Bridge between Left Bank and Output)
+        // Positioned tangentially between Left Gear and Output Gear
+        const idlerRadius = 1.6;
+        const gearIdler = createGearMesh(idlerRadius, 16, gearWidth, magentaAnodized);
+        gearIdler.position.set(-2.25, -1.0, gearZ);
+        engineGroup.add(gearIdler);
+
+        // --- ANIMATION LOOP ---
+        let theta = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const speed = 0.025;
+            theta += speed;
+
+            // 1. Rotate Rotors according to Wankel Orbit & Spin
+            rotors.forEach(r => {
+                const dir = r.bankSign;
+                const shaftAngle = (theta * dir) + r.phase;
+
+                // Orbit around eccentric center: e * cos/sin
+                const orbitX = e * Math.cos(shaftAngle);
+                const orbitY = e * Math.sin(shaftAngle);
+
+                r.mesh.position.x = orbitX;
+                r.mesh.position.y = orbitY;
+
+                // Rotor spins at 1/3 speed around its own center
+                r.mesh.rotation.z = shaftAngle / 3;
+            });
+
+            // 2. Synchronized Gear Rotations
+            // Left Shaft: CW (negative Z)
+            gearL.rotation.z = -theta;
+            
+            // Idler meshes with Left: reverses to CCW (positive Z)
+            gearIdler.rotation.z = theta * (2.2 / idlerRadius);
+
+            // Output meshes with Idler: driven CW (negative Z)
+            gearOutput.rotation.z = -theta * (2.2 / gearOutRadius);
+
+            // Right Shaft: CCW (positive Z) meshes directly with Output to push it CW
+            gearR.rotation.z = theta;
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
