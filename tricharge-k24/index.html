@@ -33,6 +33,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
     border-bottom: 2px solid var(--border);
     padding-bottom: 8px;
     margin-bottom: 12px;
@@ -95,7 +97,7 @@
 
   .main-layout {
     display: grid;
-    grid-template-columns: 370px 1fr;
+    grid-template-columns: 370px minmax(0, 1fr);
     gap: 12px;
   }
 
@@ -192,24 +194,9 @@
     max-width: 200px;
     overflow: visible;
   }
-  .tach-readout {
-    position: absolute;
-    bottom: 30px;
-    text-align: center;
-  }
-  .tach-value {
-    font-family: var(--font-mono);
-    font-size: 1.4rem;
-    font-weight: 900;
-    color: #fff;
-    line-height: 1;
-  }
-  .tach-label {
-    font-family: var(--font-mono);
-    font-size: 0.65rem;
-    color: var(--text-dim);
-    letter-spacing: 2px;
-  }
+  .tach-value { font-family: var(--font-mono); font-size: 24px; font-weight: 900; fill: #fff; text-anchor: middle; }
+  .tach-label { font-family: var(--font-mono); font-size: 10px; fill: var(--text-dim); letter-spacing: 2px; text-anchor: middle; }
+  .vtec-light { font-family: var(--font-mono); font-size: 11px; font-weight: 700; fill: var(--accent-yellow); text-anchor: middle; }
 
   .boost-block {
     width: 100%;
@@ -262,6 +249,15 @@
     background: var(--accent-blue);
     cursor: pointer;
   }
+  input[type=range]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent-blue);
+    cursor: pointer;
+  }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
 
   .diag-list { display: flex; flex-direction: column; gap: 5px; font-family: var(--font-mono); font-size: 0.72rem; }
   .diag-item { display: flex; justify-content: space-between; align-items: center; background: #0c1017; padding: 5px 8px; border-radius: 4px; border-left: 3px solid #334; }
@@ -275,15 +271,24 @@
   .svg-container { flex: 1; width: 100%; min-height: 600px; }
   svg { width: 100%; height: 100%; display: block; }
   .pipe-bg { stroke: #182232; stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; fill: none; }
-  .pipe-flow { stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; fill: none; stroke-dasharray: 8 12; transition: opacity 0.2s; }
+  .pipe-flow { stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; fill: none; stroke-dasharray: 8 12; stroke-dashoffset: var(--intake, 0); transition: opacity 0.2s; }
   .pipe-exhaust-bg { stroke: #261616; stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; fill: none; }
-  .pipe-exhaust-flow { stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; fill: none; stroke-dasharray: 10 14; }
+  .pipe-exhaust-flow { stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; fill: none; stroke-dasharray: 10 14; stroke-dashoffset: var(--exhaust, 0); transition: opacity 0.2s; }
   .component-box { fill: #131a26; stroke: #2b3b55; stroke-width: 1.5; rx: 6; }
   .component-title { fill: #8ca2bf; font-family: var(--font-mono); font-size: 11px; font-weight: 700; }
-  .component-sub { fill: #546882; font-family: var(--font-mono); font-size: 9px; }
+  .component-sub { fill: #7f95b3; font-family: var(--font-mono); font-size: 9px; }
   .valv-label { font-family: var(--font-mono); font-size: 9px; fill: #9ab; text-anchor: middle; }
-  .flame { animation: flicker 0.1s infinite alternate; }
+  .flame { animation: flicker 0.1s infinite alternate; transform-box: fill-box; transform-origin: center; }
   @keyframes flicker { 0% { opacity: 0.8; transform: scaleY(0.9); } 100% { opacity: 1; transform: scaleY(1.2); } }
+  .dyno-line { fill: none; stroke-width: 2; stroke-linejoin: round; transition: opacity 0.2s; }
+
+  @media (max-width: 960px) {
+    .main-layout { grid-template-columns: minmax(0, 1fr); }
+    .svg-container { min-height: 0; aspect-ratio: 1000 / 680; }
+    .schematic-header { flex-wrap: wrap; gap: 4px; }
+    .tune-switch-container { flex-wrap: wrap; }
+  }
+  @media (prefers-reduced-motion: reduce) { .flame { animation: none; } }
 </style>
 </head>
 <body>
@@ -291,7 +296,7 @@
 <header>
   <div class="title-block">
     <h1>K24 Tri-Charge Sequential Simulation</h1>
-    <span>Complete Time-Delta Physics · Validated Routing</span>
+    <span>Twin-screw → centrifugal → turbo, live</span>
   </div>
   <div class="tune-switch-container">
     <button class="tune-btn active race" id="btnTuneRace" onclick="setTune('race')">MAP 1: RACE (TRI-CHARGE)</button>
@@ -317,25 +322,19 @@
         
         <!-- Analog Tachometer & Boost -->
         <div class="analog-tach-container">
-          <svg class="tach-svg" viewBox="0 0 200 130">
-            <!-- Sweep from -110 to +110 deg -->
-            <path d="M 31,130 A 75,75 0 0,1 169,130" fill="none" stroke="#121824" stroke-width="8" stroke-linecap="round"/>
-            <!-- Dynamic Redline Arc Placeholder -->
-            <path id="tachRedlineArc" fill="none" stroke="#7a1420" stroke-width="8" stroke-linecap="round"/>
-            
+          <svg class="tach-svg" viewBox="0 0 200 158" role="img" aria-label="Tachometer">
+            <path id="tachTrack" fill="none" stroke="#1d2738" stroke-width="8" stroke-linecap="round"/>
+            <path id="tachRedlineArc" fill="none" stroke="#a31a2c" stroke-width="8" stroke-linecap="round"/>
             <g id="tachTicks"></g>
-
+            <text x="100" y="78" class="vtec-light" id="vtecLight">VTEC</text>
             <g id="rpmNeedle" transform="rotate(-110 100 100)">
-              <polygon points="97,100 100,18 103,100" fill="#ff1744" />
+              <polygon points="97,100 100,24 103,100" fill="#ff1744" />
               <circle cx="100" cy="100" r="7" fill="#1b2230" stroke="#374663" stroke-width="2"/>
             </g>
+            <text x="100" y="138" class="tach-value" id="uiRpmVal">950</text>
+            <text x="102" y="153" class="tach-label">RPM</text>
           </svg>
-          
-          <div class="tach-readout">
-            <div class="tach-value" id="uiRpmVal">950</div>
-            <div class="tach-label">RPM</div>
-          </div>
-          
+
           <div class="boost-block">
             <div class="meter-label">
               <span>MANIFOLD BOOST</span>
@@ -359,17 +358,17 @@
       <div class="pedal-box">
         <div class="pedal-row">
           <span>THROTTLE</span>
-          <input type="range" id="sliderThrottle" min="0" max="100" value="0">
+          <input type="range" id="sliderThrottle" aria-label="Throttle" min="0" max="100" value="0">
           <span id="uiThrottleVal">0%</span>
         </div>
         <div class="pedal-row">
           <span>FOOT BRAKE</span>
-          <input type="range" id="sliderBrake" min="0" max="100" value="0">
+          <input type="range" id="sliderBrake" aria-label="Brake" min="0" max="100" value="0">
           <span id="uiBrakeVal">0%</span>
         </div>
         <div class="pedal-row">
           <span>CLUTCH</span>
-          <input type="range" id="sliderClutch" min="0" max="100" value="0">
+          <input type="range" id="sliderClutch" aria-label="Clutch" min="0" max="100" value="0">
           <span id="uiClutchVal">0%</span>
         </div>
       </div>
@@ -383,11 +382,11 @@
       <div class="card-title">Induction Stages Active Matrix</div>
       <div class="diag-list">
         <div class="diag-item">
-          <span>Twin Screw (0-3.5k)</span>
+          <span>Twin Screw (<span id="tsRange">0-3.5k</span>)</span>
           <span class="badge" id="badgeTS">IDLE</span>
         </div>
         <div class="diag-item">
-          <span>Centrifugal (3.5-5.5k)</span>
+          <span>Centrifugal (<span id="centriRange">3.5-5.5k</span>)</span>
           <span class="badge" id="badgeCentri">BYPASS</span>
         </div>
         <div class="diag-item">
@@ -406,12 +405,24 @@
       <div class="card-title">Telemetry & Status</div>
       <div class="diag-list">
         <div class="diag-item">
-          <span style="color:var(--text-dim)">Calculated Power</span>
+          <span style="color:var(--text-dim)">Flywheel Power</span>
           <strong id="uiHp" style="color:var(--accent-yellow)">0 HP</strong>
         </div>
         <div class="diag-item">
-          <span style="color:var(--text-dim)">Active Induction Stage</span>
-          <strong id="uiStageActive" style="color:var(--accent-blue)">STAGE 1 (TWIN-SCREW)</strong>
+          <span style="color:var(--text-dim)">Peak Power</span>
+          <strong id="uiPeak">0 HP</strong>
+        </div>
+        <div class="diag-item">
+          <span style="color:var(--text-dim)">0-60 mph</span>
+          <strong id="ui060">--</strong>
+        </div>
+        <div class="diag-item">
+          <span style="color:var(--text-dim)">1/4 Mile</span>
+          <strong id="uiQuarter">--</strong>
+        </div>
+        <div class="diag-item">
+          <span style="color:var(--text-dim)">Induction Stage</span>
+          <strong id="uiStageActive" style="color:var(--accent-blue)">1: TWIN-SCREW</strong>
         </div>
         <div class="diag-item">
           <span style="color:var(--text-dim)">Operating State</span>
@@ -468,7 +479,7 @@
         <path id="flow_ts_out_trunk" class="pipe-flow" stroke="#00e5ff" d="M 310,110 L 350,110" />
         <path id="flow_centri_in_trunk" class="pipe-flow" stroke="#ffd600" d="M 430,110 L 480,110" />
         <path id="flow_centri_out_trunk" class="pipe-flow" stroke="#ffd600" d="M 660,110 L 700,110" />
-        <path id="flow_turbo_in_trunk" class="pipe-flow" stroke="#ff3d00" d="M 780,110 L 830,110" />
+        <path id="flow_turbo_in_trunk" class="pipe-flow" stroke="#ff3d00" d="M 780,110 L 830,110 L 830,140" />
         <path id="flow_turbo_out_trunk" class="pipe-flow" stroke="#ff3d00" d="M 830,330 L 620,330" />
 
         <path id="flow_through_ts" class="pipe-flow" stroke="#00e5ff" d="M 130,110 L 170,110 M 270,110 L 310,110" />
@@ -477,9 +488,8 @@
         <path id="flow_through_centri" class="pipe-flow" stroke="#ffd600" d="M 480,110 L 520,110 M 620,110 L 660,110" />
         <path id="flow_centri_bypass" class="pipe-flow" stroke="#ffd600" d="M 480,110 L 480,50 L 660,50 L 660,110" />
 
-        <path id="flow_through_turbo" class="pipe-flow" stroke="#ff3d00" d="M 830,110 L 830,220 M 830,290 L 830,330" />
-        <!-- Extended bypass to meet manifold -->
-        <path id="flow_turbo_bypass" class="pipe-flow" stroke="#ffab00" d="M 830,140 L 920,140 L 920,330 L 620,330" />
+        <path id="flow_through_turbo" class="pipe-flow" stroke="#ff3d00" d="M 830,140 L 830,220 M 830,290 L 830,330" />
+        <path id="flow_turbo_bypass" class="pipe-flow" stroke="#ffab00" d="M 830,140 L 920,140 L 920,330 L 830,330" />
 
         <path id="flow_ex_main" class="pipe-exhaust-flow" stroke="#ff3d00" d="M 500,450 L 500,530 L 620,530" />
         <path id="flow_ex_race" class="pipe-exhaust-flow" stroke="#ff1744" d="M 620,530 L 730,530 L 730,460 L 950,460" />
@@ -509,12 +519,12 @@
         
         <g transform="translate(350, 75)">
           <rect width="80" height="70" rx="3" fill="url(#gradIntercooler)" stroke="#1e4e80" stroke-width="1.5" />
-          <line x1="360" y1="80" x2="360" y2="140" stroke="#2564a5" stroke-width="1.5" stroke-dasharray="3 3"/>
-          <line x1="380" y1="80" x2="380" y2="140" stroke="#2564a5" stroke-width="1.5" stroke-dasharray="3 3"/>
-          <line x1="400" y1="80" x2="400" y2="140" stroke="#2564a5" stroke-width="1.5" stroke-dasharray="3 3"/>
-          <line x1="420" y1="80" x2="420" y2="140" stroke="#2564a5" stroke-width="1.5" stroke-dasharray="3 3"/>
-          <text x="40" y="32" text-anchor="middle" class="component-title" fill="#a4cbff">IC - 1</text>
-          <text x="40" y="45" text-anchor="middle" class="component-sub" fill="#719ecf">AIR-TO-WATER</text>
+          <line x1="10" y1="5" x2="10" y2="65" stroke="#2564a5" opacity="0.45" stroke-width="1.5" stroke-dasharray="3 3"/>
+          <line x1="30" y1="5" x2="30" y2="65" stroke="#2564a5" opacity="0.45" stroke-width="1.5" stroke-dasharray="3 3"/>
+          <line x1="50" y1="5" x2="50" y2="65" stroke="#2564a5" opacity="0.45" stroke-width="1.5" stroke-dasharray="3 3"/>
+          <line x1="70" y1="5" x2="70" y2="65" stroke="#2564a5" opacity="0.45" stroke-width="1.5" stroke-dasharray="3 3"/>
+          <text x="40" y="32" text-anchor="middle" class="component-title" style="fill:#a4cbff">IC - 1</text>
+          <text x="40" y="45" text-anchor="middle" class="component-sub" style="fill:#719ecf">AIR-TO-WATER</text>
         </g>
         
         <g transform="translate(520, 70)">
@@ -532,39 +542,40 @@
         
         <g transform="translate(700, 75)">
           <rect width="80" height="70" rx="3" fill="url(#gradIntercooler)" stroke="#1e4e80" stroke-width="1.5" />
-          <line x1="715" y1="80" x2="715" y2="140" stroke="#2564a5" stroke-width="1.5" stroke-dasharray="3 3"/>
-          <line x1="735" y1="80" x2="735" y2="140" stroke="#2564a5" stroke-width="1.5" stroke-dasharray="3 3"/>
-          <line x1="755" y1="80" x2="755" y2="140" stroke="#2564a5" stroke-width="1.5" stroke-dasharray="3 3"/>
-          <line x1="775" y1="80" x2="775" y2="140" stroke="#2564a5" stroke-width="1.5" stroke-dasharray="3 3"/>
-          <text x="40" y="32" text-anchor="middle" class="component-title" fill="#a4cbff">IC - 2</text>
-          <text x="40" y="45" text-anchor="middle" class="component-sub" fill="#719ecf">HIGH-FLOW CORE</text>
+          <line x1="10" y1="5" x2="10" y2="65" stroke="#2564a5" opacity="0.45" stroke-width="1.5" stroke-dasharray="3 3"/>
+          <line x1="30" y1="5" x2="30" y2="65" stroke="#2564a5" opacity="0.45" stroke-width="1.5" stroke-dasharray="3 3"/>
+          <line x1="50" y1="5" x2="50" y2="65" stroke="#2564a5" opacity="0.45" stroke-width="1.5" stroke-dasharray="3 3"/>
+          <line x1="70" y1="5" x2="70" y2="65" stroke="#2564a5" opacity="0.45" stroke-width="1.5" stroke-dasharray="3 3"/>
+          <text x="40" y="32" text-anchor="middle" class="component-title" style="fill:#a4cbff">IC - 2</text>
+          <text x="40" y="45" text-anchor="middle" class="component-sub" style="fill:#719ecf">HIGH-FLOW CORE</text>
         </g>
         
         <g transform="translate(920, 230)">
           <circle r="12" fill="#101724" stroke="#4f6285" stroke-width="1.5" />
           <line id="valveTurboIntakeBar" x1="-8" y1="0" x2="8" y2="0" stroke="#00e676" stroke-width="3" />
-          <text x="0" y="-16" class="valv-label" id="labelValvTurboIn">TURBO BYPASS: OPEN</text>
+          <text x="18" y="-2" class="valv-label" style="text-anchor:start">TURBO BYP.</text>
+          <text x="18" y="10" class="valv-label" style="text-anchor:start" id="labelValvTurboIn">OPEN</text>
         </g>
         
         <g transform="translate(800, 230)">
           <rect x="-10" y="0" width="80" height="75" class="component-box" />
-          <text x="30" y="16" text-anchor="middle" class="component-title" fill="#ffab00">TURBO</text>
+          <text x="30" y="16" text-anchor="middle" class="component-title" style="fill:#ffab00">TURBO</text>
           <text x="30" y="27" text-anchor="middle" class="component-sub">COMPRESSOR</text>
           <g transform="translate(30, 48)" id="wheelCompressor"><circle r="18" fill="#121822" stroke="#ffab00" stroke-width="2" /><path d="M 0,-16 L 4,-5 L 16,0 L 5,4 L 0,16 L -4,5 L -16,0 L -5,-4 Z" fill="#ffab00" /></g>
           <line x1="30" y1="75" x2="30" y2="190" stroke="#778ba6" stroke-width="5" stroke-dasharray="4 2"/>
-          <text x="45" y="135" class="component-sub" fill="#607694">SHAFT</text>
-          <rect x="-10" y="190" width="80" height="75" class="component-box" stroke="#752e2e" />
-          <text x="30" y="206" text-anchor="middle" class="component-title" fill="#ff5252">TURBINE</text>
-          <text x="30" y="217" text-anchor="middle" class="component-sub" fill="#c47474">HOT SIDE</text>
+          <text x="45" y="135" class="component-sub" style="fill:#8fa3bd">SHAFT</text>
+          <rect x="-10" y="190" width="80" height="75" class="component-box" style="stroke:#752e2e" />
+          <text x="30" y="206" text-anchor="middle" class="component-title" style="fill:#ff5252">TURBINE</text>
+          <text x="30" y="217" text-anchor="middle" class="component-sub" style="fill:#c47474">HOT SIDE</text>
           <g transform="translate(30, 238)" id="wheelTurbine"><circle r="18" fill="#1c0f0f" stroke="#ff5252" stroke-width="2" /><path d="M -14,-14 L 14,14 M -14,14 L 14,-14 M 0,-18 L 0,18 M -18,0 L 18,0" stroke="#ff5252" stroke-width="3" /></g>
         </g>
         
         <g transform="translate(480, 290)">
           <polygon points="140,25 140,55 0,65 0,15" fill="#182333" stroke="#3d5170" stroke-width="2" />
-          <text x="70" y="44" text-anchor="middle" class="component-title" fill="#9ec5ff">INTAKE PLENUM</text>
+          <text x="70" y="44" text-anchor="middle" class="component-title" style="fill:#9ec5ff">INTAKE PLENUM</text>
           <rect x="-20" y="65" width="160" height="95" rx="5" fill="url(#gradEngine)" stroke="#ff4444" stroke-width="2" />
-          <text x="60" y="90" text-anchor="middle" class="component-title" fill="#fff" font-size="14">K24 i-VTEC</text>
-          <text x="60" y="104" text-anchor="middle" class="component-sub" fill="#ffa4a4">2.4L TRI-CHARGE SPEC</text>
+          <text x="60" y="90" text-anchor="middle" class="component-title" style="fill:#fff;font-size:14px">K24 i-VTEC</text>
+          <text x="60" y="104" text-anchor="middle" class="component-sub" style="fill:#ffa4a4">2.4L TRI-CHARGE SPEC</text>
           <g transform="translate(0, 115)">
             <circle cx="10" cy="15" r="10" fill="#2b1114" stroke="#ff6b6b" stroke-width="2"/><circle cx="43" cy="15" r="10" fill="#2b1114" stroke="#ff6b6b" stroke-width="2"/><circle cx="77" cy="15" r="10" fill="#2b1114" stroke="#ff6b6b" stroke-width="2"/><circle cx="110" cy="15" r="10" fill="#2b1114" stroke="#ff6b6b" stroke-width="2"/>
           </g>
@@ -578,21 +589,37 @@
         
         <g transform="translate(950, 445)">
           <polygon points="0,5 25,0 25,30 0,25" fill="#471414" stroke="#ff3838" stroke-width="2" />
-          <text x="-45" y="-6" class="component-sub" fill="#ff7070">RACE TIP</text>
-          <g id="raceFlame" class="flame" opacity="0">
+          <text x="-45" y="-6" class="component-sub" style="fill:#ff7070">RACE TIP</text>
+          <g id="raceFlame" class="flame" style="display:none">
             <polygon points="25,5 45,15 25,25 35,15" fill="#ffd600" /><polygon points="25,9 38,15 25,21" fill="#ff3d00" />
           </g>
         </g>
         
         <g transform="translate(770, 575)">
           <rect width="110" height="50" rx="8" fill="#141c19" stroke="#25543c" stroke-width="2" />
-          <text x="55" y="28" text-anchor="middle" class="component-title" fill="#69f0ae">MUFFLER</text>
-          <text x="55" y="40" text-anchor="middle" class="component-sub" fill="#439e72">STREET SILENCER</text>
+          <text x="55" y="28" text-anchor="middle" class="component-title" style="fill:#69f0ae">MUFFLER</text>
+          <text x="55" y="40" text-anchor="middle" class="component-sub" style="fill:#439e72">STREET SILENCER</text>
         </g>
         
         <g transform="translate(950, 585)">
           <polygon points="0,5 25,0 25,30 0,25" fill="#14261f" stroke="#2ebd85" stroke-width="2" />
-          <text x="-45" y="40" class="component-sub" fill="#5ee6ad">STREET TIP</text>
+          <text x="-45" y="40" class="component-sub" style="fill:#5ee6ad">STREET TIP</text>
+        </g>
+
+        <!-- DYNO: full-throttle power for both maps, drawn from the same model that drives the car -->
+        <g id="dyno">
+          <text x="20" y="252" class="component-title" style="fill:#c7d5e8">FULL-THROTTLE POWER (HP) BY RPM</text>
+          <text x="20" y="268" class="component-sub" id="dynoRead"></text>
+          <g id="dynoGrid"></g>
+          <path id="dynoStreet" class="dyno-line" stroke="#12a866" stroke-dasharray="7 4" />
+          <path id="dynoRace" class="dyno-line" stroke="#f0405f" />
+          <line id="dynoCross" y1="300" y2="590" stroke="#c7d5e8" stroke-width="1" style="display:none" />
+          <circle id="dynoDot" r="5" fill="#fff" stroke="#0c1018" stroke-width="2" />
+          <g transform="translate(62, 630)">
+            <line x1="0" x2="22" y1="0" y2="0" stroke="#f0405f" stroke-width="2" /><text x="28" y="3" class="component-sub">RACE</text>
+            <line x1="80" x2="102" y1="0" y2="0" stroke="#12a866" stroke-width="2" stroke-dasharray="7 4" /><text x="108" y="3" class="component-sub">STREET</text>
+          </g>
+          <rect id="dynoHit" x="62" y="290" width="358" height="310" fill="transparent" />
         </g>
       </svg>
     </div>
@@ -600,417 +627,556 @@
 </div>
 
 <script>
-const TIRE_RADIUS_M = 0.318;
-const CAR_MASS_KG = 1250;
-const AIR_DENSITY = 1.225;
-const CD_A = 0.32 * 2.1;
-const ROLLING_COEFF = 0.015;
-
-const STATE = {
-  tune: 'race',
-  rpm: 950,
-  idleRpm: 950,
-  maxRpm: 9000,
-  vtecRpm: 5800,
-  speedMps: 0,
-  speedMph: 0,
-  gear: 1,
-  gearRatios: {
-    '-1': -3.80, 0: 0.0, 1: 4.71, 2: 3.14, 3: 2.10, 
-    4: 1.67, 5: 1.29, 6: 1.00, 7: 0.84, 8: 0.67
-  },
+/* ============================================================
+   TUNABLES - poke at these first
+   ============================================================ */
+const CAR = {
+  massKg: 1250,
+  tireRadiusM: 0.318,
+  cdA: 0.32 * 2.1,
+  rollingCoeff: 0.015,
   finalDrive: 3.55,
-  throttle: 0.0,
-  brake: 0.0,
-  clutch: 0.0,
-  
-  tsAngle: 0, tsSpeed: 0,
-  centriAngle: 0, centriSpeed: 0,
-  turboAngle: 0, turboSpeed: 0,
-  
-  boostPsi: 0,
-  hp: 0,
-  flowOffset: 0,
-  revLimitDrop: false 
+  // 8HP ratio set. Reverse is negative so signs work out on their own.
+  gears: { '-1': -3.80, 0: 0, 1: 4.71, 2: 3.14, 3: 2.10, 4: 1.67, 5: 1.29, 6: 1.00, 7: 0.84, 8: 0.67 },
+  tireMu: 1.4,            // sticky drag-radial-ish grip
+  drivenWeight: 0.72,     // share of the weight on the driven tires at launch
+  brakeMaxN: 14000,
+  wheelInertia: 2.5,      // kg m^2, wheels + driveline
+  shiftTime: 0.15         // s
 };
 
-// SVG Path Generator for precise Redline Arc
-function polarToCartesian(centerX, centerY, radius, angleInDegrees) {
-  const angleInRadians = (angleInDegrees - 90) * Math.PI / 180.0;
-  return {
-    x: centerX + (radius * Math.cos(angleInRadians)),
-    y: centerY + (radius * Math.sin(angleInRadians))
-  };
-}
-function describeArc(x, y, radius, startAngle, endAngle) {
-  const start = polarToCartesian(x, y, radius, endAngle);
-  const end = polarToCartesian(x, y, radius, startAngle);
-  const largeArcFlag = endAngle - startAngle <= 180 ? "0" : "1";
-  return ["M", start.x, start.y, "A", radius, radius, 0, largeArcFlag, 0, end.x, end.y].join(" ");
-}
+const ENGINE = {
+  displacementL: 2.4,
+  idleRpm: 950,
+  maxRpm: 9000,
+  limiterWindow: 150,     // rpm the limiter drops before fuel comes back
+  vtecRpm: 5800,
+  inertia: 0.16,          // kg m^2, crank + flywheel
+  clutchCapacityNm: 1500,
+  // Naturally aspirated full-throttle torque in Nm. The step at 5800 is the VTEC cam swap.
+  naTorque: [[0, 80], [950, 130], [2000, 185], [3000, 212], [4500, 232], [5799, 224],
+             [5800, 242], [7000, 252], [8000, 247], [9000, 235], [10000, 200]]
+};
 
-// Generate Tachometer Ticks programmatically
-function drawTachTicks() {
-  const group = document.getElementById('tachTicks');
-  for(let i=0; i<=10; i++) {
-    const angle = -110 + (i / 10) * 220; 
-    const isRed = i >= 9;
-    const color = isRed ? '#ff1744' : '#78889b';
-    
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line.setAttribute('x1', '100'); line.setAttribute('y1', '25');
-    line.setAttribute('x2', '100'); line.setAttribute('y2', '15');
-    line.setAttribute('stroke', color); line.setAttribute('stroke-width', '2.5');
-    line.setAttribute('transform', `rotate(${angle} 100 100)`);
-    group.appendChild(line);
+const ATM_PSI = 14.7;
+const AIR_DENSITY = 1.225;
+const CHARGE_DENSITY_RECOVERY = 0.92;   // what the intercoolers don't quite win back
+const G = 9.81;
+const RPM_TO_RADS = Math.PI / 30;
+const STEP = 1 / 480;                   // fixed physics step, same on every monitor
 
-    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    const rad = (angle - 90) * (Math.PI / 180);
-    text.setAttribute('x', 100 + 58 * Math.cos(rad));
-    text.setAttribute('y', 100 + 58 * Math.sin(rad) + 4); 
-    text.setAttribute('fill', color);
-    text.setAttribute('font-size', '10'); text.setAttribute('font-family', 'var(--font-mono)');
-    text.setAttribute('font-weight', '700'); text.setAttribute('text-anchor', 'middle');
-    text.textContent = i;
-    group.appendChild(text);
+const STAGES = {
+  ts:     { efficiency: 0.65, driveShare: 1.0 },   // belt/clutch driven: engine pays in full
+  centri: { efficiency: 0.75, driveShare: 1.0 },
+  turbo:  { efficiency: 0.75, driveShare: 0.25 }   // mostly free, small backpressure cost
+};
+
+/* ============================================================
+   STATE
+   ============================================================ */
+const freshState = () => ({
+  rpm: ENGINE.idleRpm,
+  speedMps: 0,
+  wheelMps: 0,            // tread speed; differs from speedMps when the tires spin
+  spinning: false,
+  gear: 1,
+  shiftTimer: 0,
+  throttle: 0, brake: 0, clutch: 0,
+  stage: 'ts',
+  boostPsi: 0,
+  spool: 0,               // turbo shaft speed, 0..1
+  torqueNm: 0, hp: 0, peakHp: 0,
+  fuelCut: false,
+  notice: '', noticeTimer: 0,
+  run: { armed: true, active: false, t: 0, dist: 0, t60: null, tQuarter: null, trap: null },
+  tsAngle: 0, tsSpeed: 0, centriAngle: 0, centriSpeed: 0, turboAngle: 0,
+  intakeFlow: 0, exhaustFlow: 0
+});
+const STATE = { tune: 'race', ...freshState() };
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const ramp = (v, lo, hi) => clamp((v - lo) / (hi - lo), 0, 1);
+// Frame-rate independent "ease toward target"
+const ease = (cur, target, tau, dt) => cur + (target - cur) * (1 - Math.exp(-dt / tau));
+
+/* ============================================================
+   ENGINE + INDUCTION MODEL (pure functions, shared with the dyno chart)
+   ============================================================ */
+function naTorqueAt(rpm) {
+  const t = ENGINE.naTorque;
+  for (let i = 1; i < t.length; i++) {
+    if (rpm <= t[i][0]) {
+      const [r0, n0] = t[i - 1], [r1, n1] = t[i];
+      return n0 + (n1 - n0) * (rpm - r0) / (r1 - r0);
+    }
   }
-  // Draw 9k-10k Redline Arc
-  document.getElementById('tachRedlineArc').setAttribute('d', describeArc(100, 100, 75, 88, 110));
+  return t[t.length - 1][1];
 }
 
-function resetVehicle() {
-  STATE.rpm = STATE.idleRpm;
-  STATE.speedMps = 0;
-  STATE.speedMph = 0;
-  STATE.gear = 1;
-  STATE.throttle = 0;
-  STATE.brake = 0;
-  STATE.clutch = 0;
-  STATE.boostPsi = 0;
-  STATE.revLimitDrop = false;
-  document.getElementById('sliderThrottle').value = 0;
-  document.getElementById('sliderBrake').value = 0;
-  document.getElementById('sliderClutch').value = 0;
+function stageFor(rpm, tune, current) {
+  // 100 rpm of hysteresis so the valves don't chatter when you sit on a handover point
+  const h = 100;
+  const up1 = 3500 - (current && current !== 'ts' ? h : 0);
+  const up2 = 5500 - (current === 'turbo' ? h : 0);
+  if (rpm < up1) return 'ts';
+  if (tune === 'street' || rpm < up2) return 'centri';
+  return 'turbo';
+}
+
+function fullBoost(rpm, tune, stage) {
+  if (tune === 'race') {
+    if (stage === 'ts') return 16;
+    if (stage === 'centri') return 16 + clamp((rpm - 3500) / 2000, 0, 1) * 10;
+    return 26 + clamp((rpm - 5500) / 3500, 0, 1) * 14;
+  }
+  if (stage === 'ts') return 14;
+  return 14 + Math.pow(clamp((rpm - 3500) / 5500, 0, 1), 1.8) * 16;
+}
+
+const airflowKgS = (rpm, boostPsi, fill) =>
+  (ENGINE.displacementL / 1000 / 2) * (rpm / 60) * AIR_DENSITY * fill *
+  (1 + boostPsi / ATM_PSI) * CHARGE_DENSITY_RECOVERY;
+
+// Crank torque needed to squeeze the air (adiabatic compression work)
+function compressorDragNm(rpm, boostPsi, fill, stage) {
+  if (boostPsi < 0.1) return 0;
+  const pr = 1 + boostPsi / ATM_PSI;
+  const watts = airflowKgS(rpm, boostPsi, fill) * 1005 * 298 * (Math.pow(pr, 0.286) - 1) / STAGES[stage].efficiency;
+  return STAGES[stage].driveShare * watts / (Math.max(rpm, 500) * RPM_TO_RADS);
+}
+
+const frictionNm = (rpm) => 20 + 0.008 * rpm;
+
+// Net flywheel torque. More air = more torque: manifold pressure ratio x NA torque.
+function engineTorque(rpm, boostPsi, throttle, stage) {
+  const fill = throttle > 0.02 ? Math.pow(throttle, 0.7) : 0;
+  const burn = naTorqueAt(rpm) * fill * (1 + boostPsi / ATM_PSI) * (boostPsi > 0.1 ? CHARGE_DENSITY_RECOVERY + (1 - CHARGE_DENSITY_RECOVERY) * Math.exp(-boostPsi / 3) : 1);
+  return burn - compressorDragNm(rpm, boostPsi, fill, stage) - frictionNm(rpm) * (1 - fill);
+}
+
+function wotHp(rpm, tune) {
+  const stage = stageFor(rpm, tune);
+  return engineTorque(rpm, fullBoost(rpm, tune, stage), 1, stage) * rpm * RPM_TO_RADS / 745.7;
+}
+
+/* ============================================================
+   DRIVER ACTIONS
+   ============================================================ */
+const ratioOf = (gear) => CAR.gears[gear] * CAR.finalDrive;
+const rpmInGear = (gear) => STATE.speedMps / CAR.tireRadiusM * ratioOf(gear) / RPM_TO_RADS;
+
+function say(msg) { STATE.notice = msg; STATE.noticeTimer = 1.4; }
+
+function gearIsSafe(gear) {
+  const rpm = rpmInGear(gear);              // negative = car is rolling the other way
+  if (gear === 0) return true;
+  if (Math.abs(STATE.speedMps) < 1.5) return true;
+  return rpm > 0 && rpm <= ENGINE.maxRpm;
+}
+
+function shiftSequential(direction) {
+  let next = STATE.gear + direction;
+  if (next > 8 || next < -1) return;
+  // Coming out of neutral while moving: grab the lowest gear that won't over-rev
+  if (STATE.gear === 0 && direction > 0) while (next < 8 && !gearIsSafe(next)) next++;
+  if (!gearIsSafe(next)) {
+    say(next === -1 || rpmInGear(next) < 0 ? 'SHIFT BLOCKED: STOP FIRST' : 'SHIFT BLOCKED: OVER-REV');
+    return;
+  }
+  STATE.gear = next;
+  STATE.shiftTimer = next === 0 ? 0 : CAR.shiftTime;
   updateGearUI();
 }
 
 function setTune(mode) {
   STATE.tune = mode;
-  document.getElementById('btnTuneRace').className = 'tune-btn' + (mode === 'race' ? ' active race' : '');
-  document.getElementById('btnTuneStreet').className = 'tune-btn' + (mode === 'street' ? ' active street' : '');
-  const legend = document.getElementById('uiSchematicLegend');
-  legend.textContent = mode === 'race' ? "RACE MAP: FULL TRI-CHARGE SEQUENTIAL // EXHAUST DUMP ACTIVE" : "STREET MAP: DUAL-SUPER ONLY // TURBO FULLY BYPASSED // MUFFLED";
-  legend.style.color = mode === 'race' ? "var(--accent-red)" : "var(--accent-green)";
+  STATE.stage = stageFor(STATE.rpm, mode);
+  STATE.peakHp = 0;
+  const race = mode === 'race';
+  $('btnTuneRace').className = 'tune-btn race' + (race ? ' active' : '');
+  $('btnTuneStreet').className = 'tune-btn street' + (race ? '' : ' active');
+  $('btnTuneRace').setAttribute('aria-pressed', race);
+  $('btnTuneStreet').setAttribute('aria-pressed', !race);
+  $('uiSchematicLegend').textContent = race
+    ? 'RACE MAP: FULL TRI-CHARGE SEQUENTIAL // EXHAUST DUMP ACTIVE'
+    : 'STREET MAP: DUAL-SUPER ONLY // TURBO FULLY BYPASSED // MUFFLED';
+  $('uiSchematicLegend').style.color = race ? 'var(--accent-red)' : 'var(--accent-green)';
 }
 
-function shiftSequential(direction) {
-  if (direction > 0 && STATE.gear < 8) STATE.gear++;
-  else if (direction < 0 && STATE.gear > -1) STATE.gear--;
+function resetVehicle() {
+  Object.assign(STATE, freshState());
+  HELD.clear();
+  ['sliderThrottle', 'sliderBrake', 'sliderClutch'].forEach(id => { $(id).value = 0; });
   updateGearUI();
 }
 
-function updateGearUI() {
-  const gBox = document.getElementById('uiGear');
-  gBox.textContent = STATE.gear === 0 ? 'N' : (STATE.gear === -1 ? 'R' : STATE.gear);
-}
+/* ============================================================
+   INPUT
+   Keys are tracked as held/not held and the pedals move in the physics loop,
+   so they don't depend on the OS key-repeat rate.
+   ============================================================ */
+const HELD = new Set();
+const KEYMAP = { KeyW: 'throttle', ArrowUp: 'throttle', KeyS: 'brake', ArrowDown: 'brake', Space: 'clutch' };
+const PEDALS = {
+  throttle: { slider: 'sliderThrottle', press: 3.5, release: 7 },
+  brake:    { slider: 'sliderBrake',    press: 5,   release: 8 },
+  clutch:   { slider: 'sliderClutch',   press: 12,  release: 8 }
+};
+const keyOwned = { throttle: false, brake: false, clutch: false };
 
-// Input Handlers
+const onSlider = (e) => e.target instanceof HTMLInputElement && e.code.startsWith('Arrow');
+
 window.addEventListener('keydown', (e) => {
-  if ([' ', 'ArrowUp', 'ArrowDown', 'w', 's'].includes(e.key)) e.preventDefault();
-  
-  if (e.key === 'w' || e.key === 'ArrowUp') { 
-    STATE.throttle = Math.min(1.0, STATE.throttle + 0.15); 
-    document.getElementById('sliderThrottle').value = STATE.throttle * 100; 
-  }
-  else if (e.key === 's' || e.key === 'ArrowDown') { 
-    STATE.brake = Math.min(1.0, STATE.brake + 0.25); 
-    document.getElementById('sliderBrake').value = STATE.brake * 100; 
-  }
-  else if (e.key === ' ') { 
-    STATE.clutch = 1.0; 
-    document.getElementById('sliderClutch').value = 100; 
-  }
-  else if (e.key.toLowerCase() === 'e') { shiftSequential(1); }
-  else if (e.key.toLowerCase() === 'q') { shiftSequential(-1); }
+  if (e.ctrlKey || e.metaKey || e.altKey || onSlider(e)) return;
+  if (KEYMAP[e.code]) {
+    e.preventDefault();
+    HELD.add(e.code);
+    keyOwned[KEYMAP[e.code]] = true;
+  } else if (!e.repeat && e.code === 'KeyE') shiftSequential(1);
+  else if (!e.repeat && e.code === 'KeyQ') shiftSequential(-1);
 });
-
 window.addEventListener('keyup', (e) => {
-  if (e.key === 'w' || e.key === 'ArrowUp') { 
-    STATE.throttle = 0.0; 
-    document.getElementById('sliderThrottle').value = 0; 
-  }
-  else if (e.key === 's' || e.key === 'ArrowDown') { 
-    STATE.brake = 0.0; 
-    document.getElementById('sliderBrake').value = 0; 
-  }
-  else if (e.key === ' ') { 
-    STATE.clutch = 0.0; 
-    document.getElementById('sliderClutch').value = 0; 
-  }
+  if (e.code === 'Space') e.preventDefault();   // stops Space from clicking a focused button
+  HELD.delete(e.code);
 });
-document.getElementById('sliderThrottle').addEventListener('input', (e) => STATE.throttle = parseFloat(e.target.value) / 100);
-document.getElementById('sliderBrake').addEventListener('input', (e) => STATE.brake = parseFloat(e.target.value) / 100);
-document.getElementById('sliderClutch').addEventListener('input', (e) => STATE.clutch = parseFloat(e.target.value) / 100);
+// Lose focus mid-pull and the keyup never arrives, so lift off for the driver
+window.addEventListener('blur', () => HELD.clear());
 
+function updatePedals(dt) {
+  for (const name in PEDALS) {
+    if (!keyOwned[name]) continue;               // slider is in charge
+    const p = PEDALS[name];
+    const down = [...HELD].some(code => KEYMAP[code] === name);
+    STATE[name] = clamp(STATE[name] + (down ? p.press : -p.release) * dt, 0, 1);
+    $(p.slider).value = STATE[name] * 100;
+    if (!down && STATE[name] === 0) keyOwned[name] = false;
+  }
+}
 
-/**
- * TIME-DELTA PHYSICS LOOP (Runs consistent independent of monitor Hz)
- */
-let lastTime = performance.now();
+/* ============================================================
+   PHYSICS (fixed step)
+   ============================================================ */
+function stepPhysics(dt) {
+  const S = STATE;
+  const omega = () => S.rpm * RPM_TO_RADS;
+  const fill = S.throttle > 0.02 ? Math.pow(S.throttle, 0.7) : 0;
+  const ratio = ratioOf(S.gear);
+  const r = CAR.tireRadiusM;
+  S.shiftTimer = Math.max(0, S.shiftTimer - dt);
+  const shifting = S.shiftTimer > 0;
+  const pedalGrip = 1 - ramp(S.clutch, 0.3, 0.8);
+  const inGear = S.gear !== 0 && pedalGrip > 0;
 
-function updatePhysics(now) {
-  const dtRaw = (now - lastTime) / 1000;
-  const dt = Math.min(0.05, dtRaw || 0.016); // Cap dt to prevent spiral of death
+  // --- Rev limiter ---
+  if (S.rpm >= ENGINE.maxRpm) S.fuelCut = true;
+  else if (S.rpm < ENGINE.maxRpm - ENGINE.limiterWindow) S.fuelCut = false;
+
+  // --- Induction ---
+  S.stage = stageFor(S.rpm, S.tune, S.stage);
+  // Race exhaust always runs through the turbine, so the turbo pre-spools before its stage
+  const flow = airflowKgS(S.rpm, S.boostPsi, Math.max(fill, 0.08)) / airflowKgS(9000, 40, 1);
+  const spoolTarget = S.tune === 'race' ? clamp(flow * 2.4, 0, 1) : 0;
+  S.spool = ease(S.spool, spoolTarget, spoolTarget > S.spool ? 0.25 : 0.9, dt);
+
+  let target = S.throttle < 0.05 ? 0 : fullBoost(S.rpm, S.tune, S.stage) * Math.pow(S.throttle, 1.5);
+  if (S.stage === 'turbo') target *= Math.min(1, Math.pow(S.spool / 0.9, 2));
+  if (!inGear) target *= 0.3;                    // no load, no real boost
+  S.boostPsi = ease(S.boostPsi, target, 0.08, dt);
+
+  // --- Engine torque ---
+  let te = (S.fuelCut) ? -frictionNm(S.rpm) : engineTorque(S.rpm, S.boostPsi, S.throttle, S.stage);
+  if (shifting && te > 0) te *= 0.3;             // torque cut during the shift
+  S.torqueNm = te;
+  // Idle control: hold idle, never add torque above it
+  if (S.rpm < ENGINE.idleRpm + 20) te += clamp((ENGINE.idleRpm - S.rpm) * 1.5 + frictionNm(S.rpm) * (1 - fill), 0, 120);
+
+  // --- Clutch: Coulomb friction, sized so it locks exactly instead of oscillating ---
+  let tc = 0;
+  const wheelMassEq = CAR.wheelInertia / (r * r);
+  if (inGear) {
+    const inOmega = S.wheelMps / r * ratio;
+    const inRpm = inOmega / RPM_TO_RADS;
+    const bite = Math.max(0.6 * ramp(S.rpm, 1100, 3700), ramp(inRpm, 1300, 2200));
+    const cap = ENGINE.clutchCapacityNm * pedalGrip * bite * (shifting ? 0.25 : 1);
+    const jIn = (wheelMassEq + (S.spinning ? 0 : CAR.massKg)) * r * r / (ratio * ratio);
+    const loadN = S.spinning ? Math.sign(S.wheelMps - S.speedMps) * gripN() * 0.9 : 0;
+    const sync = ((omega() - inOmega) / dt + te / ENGINE.inertia + loadN * r / ratio / jIn) / (1 / ENGINE.inertia + 1 / jIn);
+    tc = clamp(sync, -cap, cap);
+    if (shifting) {                              // rev-match toward the new gear
+      const want = clamp(inRpm, ENGINE.idleRpm, ENGINE.maxRpm);
+      S.rpm += clamp(want - S.rpm, -26000 * dt, 26000 * dt);
+    }
+  }
+  S.rpm = clamp(S.rpm + (te - tc) / ENGINE.inertia * dt / RPM_TO_RADS, 0, ENGINE.maxRpm + 60);
+
+  // --- Tires ---
+  const wheelForce = inGear ? tc * ratio / r : 0;
+  let tireForce;
+  if (!S.spinning) {
+    tireForce = wheelForce;
+    if (Math.abs(wheelForce) > gripN()) S.spinning = true;
+  }
+  if (S.spinning) {
+    const slip = S.wheelMps - S.speedMps;
+    const dir = Math.sign(slip) || Math.sign(wheelForce);
+    tireForce = dir * gripN() * 0.9;             // sliding grips less than rolling
+    S.wheelMps += (wheelForce - tireForce) / wheelMassEq * dt;
+    if ((S.wheelMps - S.speedMps) * dir <= 0) S.spinning = false;
+  }
+
+  // --- Car ---
+  const resist = 0.5 * AIR_DENSITY * CAR.cdA * S.speedMps * S.speedMps
+               + CAR.massKg * G * CAR.rollingCoeff + S.brake * CAR.brakeMaxN;
+  const m = CAR.massKg + (S.spinning ? 0 : wheelMassEq);
+  const pushed = S.speedMps + tireForce / m * dt;
+  // Resistance can stop the car but never push it backwards
+  S.speedMps = Math.sign(pushed) * Math.max(0, Math.abs(pushed) - resist / m * dt);
+  if (!S.spinning) S.wheelMps = S.speedMps;
+
+  // --- Power + timing ---
+  S.hp = Math.max(0, S.torqueNm) * omega() / 745.7;
+  if (inGear && !shifting) S.peakHp = Math.max(S.peakHp, S.hp);
+  updateRun(dt);
+}
+
+const gripN = () => CAR.tireMu * CAR.massKg * G * CAR.drivenWeight;
+
+function updateRun(dt) {
+  const run = STATE.run, v = STATE.speedMps;
+  if (v === 0) { run.armed = true; run.active = false; return; }
+  if (run.armed && v > 0) Object.assign(run, { armed: false, active: true, t: 0, dist: 0, t60: null, tQuarter: null, trap: null });
+  if (!run.active) return;
+  run.t += dt;
+  run.dist += v * dt;
+  if (run.t60 === null && v >= 26.8224) run.t60 = run.t;
+  if (run.dist >= 402.336) { run.tQuarter = run.t; run.trap = v * 2.23694; run.active = false; }
+}
+
+/* ============================================================
+   VISUAL MOTION
+   Capped per frame below half a pattern repeat. Past that, spokes and dashes
+   look like they run backwards (wagon-wheel effect).
+   ============================================================ */
+function animate(dt) {
+  const S = STATE;
+  S.tsSpeed = ease(S.tsSpeed, S.stage === 'ts' ? S.rpm * 0.2 : 0, S.stage === 'ts' ? 0.08 : 0.5, dt);
+  S.centriSpeed = ease(S.centriSpeed, S.stage === 'centri' ? S.rpm * 0.16 : 0, S.stage === 'centri' ? 0.12 : 0.6, dt);
+  S.tsAngle = (S.tsAngle + Math.min(S.tsSpeed * dt, 15)) % 360;
+  S.centriAngle = (S.centriAngle + Math.min(S.centriSpeed * dt, 30)) % 360;
+  S.turboAngle = (S.turboAngle + Math.min(S.spool * 1000 * dt, 18)) % 360;
+
+  const px = (40 + (S.rpm / ENGINE.maxRpm) * 440) * (0.35 + 0.65 * S.throttle);
+  S.intakeFlow = (S.intakeFlow - Math.min(px * dt, 8)) % 20;       // intake dash repeat: 20
+  S.exhaustFlow = (S.exhaustFlow - Math.min(px * dt, 9.5)) % 24;   // exhaust dash repeat: 24
+}
+
+/* ============================================================
+   MAIN LOOP
+   ============================================================ */
+let lastTime = null;
+let accumulator = 0;
+
+function frame(now) {
+  // After a tab switch we just skip the missing time
+  const dt = lastTime === null ? 0 : clamp((now - lastTime) / 1000, 0, 0.1);
   lastTime = now;
-
-  const isNeutral = (STATE.gear === 0);
-  const gearRatio = STATE.gearRatios[STATE.gear] || 0;
-  const overallRatio = Math.abs(gearRatio) * STATE.finalDrive;
-  const gearSign = Math.sign(gearRatio);
-
-  const effectiveThrottle = Math.pow(STATE.throttle, 1.5);
-  const wheelCircumference = 2 * Math.PI * TIRE_RADIUS_M;
-  const wheelRps = Math.abs(STATE.speedMps) / wheelCircumference;
-  const roadLinkedRpm = wheelRps * overallRatio * 60;
-  const converterStallRpm = STATE.idleRpm + (1800 * effectiveThrottle);
-
-  // === REV LIMITER BOUNCE MACHINE ===
-  if (STATE.rpm >= STATE.maxRpm) {
-    STATE.revLimitDrop = true;
-    STATE.rpm = STATE.maxRpm;
-  } else if (STATE.rpm < STATE.maxRpm - 250) {
-    STATE.revLimitDrop = false;
-  }
-  const fuelCut = STATE.revLimitDrop;
-
-  // Engine RPM Kinetics
-  if (isNeutral || STATE.clutch > 0.6) {
-    if (fuelCut) {
-      STATE.rpm -= 18000 * dt;
-    } else {
-      const targetRev = STATE.idleRpm + (10000 - STATE.idleRpm) * STATE.throttle;
-      if (STATE.rpm < targetRev) STATE.rpm += 12000 * dt;
-      else {
-        STATE.rpm -= 4500 * dt;
-        if (STATE.rpm < STATE.idleRpm) STATE.rpm = STATE.idleRpm;
-      }
-    }
-  } else {
-    // In Gear Dynamics
-    if (fuelCut) {
-      // Allow visual bounce slip to simulate drivetrain torsional give
-      STATE.rpm -= 18000 * dt;
-    } else if (roadLinkedRpm < converterStallRpm) {
-      STATE.rpm += (converterStallRpm - STATE.rpm) * 10 * dt;
-    } else {
-      STATE.rpm = Math.max(STATE.idleRpm, roadLinkedRpm);
-    }
-  }
-
-  // === SEQUENTIAL INDUCTION MATRIX ===
-  let tsActive = false, centriActive = false, turboActive = false;
-  let targetBoost = 0;
-
-  if (STATE.tune === 'race') {
-    if (STATE.rpm < 3500) {
-      tsActive = true;
-      targetBoost = 16 * effectiveThrottle;
-    } else if (STATE.rpm < 5500) {
-      centriActive = true;
-      targetBoost = (16 + ((STATE.rpm - 3500)/2000)*10) * effectiveThrottle;
-    } else {
-      turboActive = true;
-      targetBoost = (26 + ((STATE.rpm - 5500)/3500)*14) * effectiveThrottle;
-    }
-  } else {
-    if (STATE.rpm < 3500) {
-      tsActive = true;
-      targetBoost = 14 * effectiveThrottle;
-    } else {
-      centriActive = true;
-      targetBoost = (14 + Math.pow((STATE.rpm - 3500)/5500, 1.8)*16) * effectiveThrottle;
-    }
-  }
-
-  if (STATE.throttle < 0.05) targetBoost = 0.0;
-  STATE.boostPsi += (targetBoost - STATE.boostPsi) * 12 * dt;
-
-  // Torque & Power
-  const isVtec = STATE.rpm > STATE.vtecRpm;
-  let engineTorqueNm = 0;
-  if (fuelCut) {
-    engineTorqueNm = -200; // Drag torque limits vehicle runaway on redline
-  } else if (STATE.throttle > 0.05) {
-    engineTorqueNm = (210 + STATE.boostPsi * 22) * (isVtec ? 1.25 : 1.0) * effectiveThrottle;
-  } else {
-    engineTorqueNm = -35 * (STATE.rpm / STATE.idleRpm);
-  }
-  STATE.hp = Math.max(0, Math.round(((Math.max(0, engineTorqueNm) * 0.73756) * Math.max(0,STATE.rpm)) / 5252));
-
-  // Tractive Physics & Velocity Integration
-  let tractiveForceN = (!isNeutral && STATE.clutch <= 0.6) ? (engineTorqueNm * overallRatio * gearSign) / TIRE_RADIUS_M : 0;
-  
-  const aeroDragN = 0.5 * AIR_DENSITY * CD_A * Math.pow(STATE.speedMps, 2);
-  const rollingResN = Math.abs(STATE.speedMps) > 0.1 ? (CAR_MASS_KG * 9.81 * ROLLING_COEFF) : 0;
-  const footBrakeN = STATE.brake * 14000;
-  const dragForceN = aeroDragN + rollingResN + footBrakeN;
-
-  const netForceN = tractiveForceN - (dragForceN * Math.sign(STATE.speedMps || 1));
-  
-  // Resting clamp
-  if (Math.abs(STATE.speedMps) <= 0.05 && Math.abs(tractiveForceN) < dragForceN) {
-    STATE.speedMps = 0;
-  } else {
-    const effectiveDrivetrainMass = CAR_MASS_KG + (3.0 * Math.pow(overallRatio, 2));
-    STATE.speedMps += (netForceN / effectiveDrivetrainMass) * dt;
-  }
-
-  // Direction clamp & Max gear speed limit
-  if (gearSign < 0 && STATE.speedMps > 0) STATE.speedMps = 0;
-  if (gearSign > 0 && STATE.speedMps < 0) STATE.speedMps = 0;
-
-  if (!isNeutral && STATE.clutch <= 0.6 && overallRatio > 0) {
-    const maxGearSpeedMps = (STATE.maxRpm / 60 / overallRatio) * wheelCircumference;
-    if (Math.abs(STATE.speedMps) > maxGearSpeedMps) {
-      STATE.speedMps = maxGearSpeedMps * gearSign;
-    }
-  }
-
-  STATE.speedMph = Math.abs(STATE.speedMps) * 2.23694;
-
-  // Mechanical Spins (Clamp rotation to prevent backwards aliasing logic)
-  const maxRotPerFrame = 160; 
-  STATE.tsSpeed = tsActive ? STATE.tsSpeed + (((STATE.rpm/60)*2.2) - STATE.tsSpeed)*0.2 : Math.max(0, STATE.tsSpeed - 40 * dt);
-  STATE.centriSpeed = centriActive ? STATE.centriSpeed + (Math.pow(STATE.rpm/9000,2)*90 - STATE.centriSpeed)*0.15 : Math.max(0, STATE.centriSpeed - 40 * dt);
-  STATE.turboSpeed = turboActive ? STATE.turboSpeed + (5+Math.pow(STATE.rpm/9000,2.2)*140*Math.max(0.05,STATE.throttle) - STATE.turboSpeed)*0.08 : Math.max(0, STATE.turboSpeed - 40 * dt);
-
-  STATE.tsAngle = (STATE.tsAngle + Math.min(STATE.tsSpeed * dt * 60, maxRotPerFrame)) % 360;
-  STATE.centriAngle = (STATE.centriAngle + Math.min(STATE.centriSpeed * dt * 60, maxRotPerFrame)) % 360;
-  STATE.turboAngle = (STATE.turboAngle + Math.min(STATE.turboSpeed * dt * 60, maxRotPerFrame)) % 360;
-  
-  // Wrap Modulo adjusted to 120 (LCM of 20px and 24px patterns) to fix phase stutter
-  STATE.flowOffset = (STATE.flowOffset - (STATE.rpm / 180) * (STATE.throttle > 0 ? 1 : 0.25) * dt * 60) % 120;
-
-  renderUI(tsActive, centriActive, turboActive, fuelCut);
-  requestAnimationFrame(updatePhysics);
+  updatePedals(dt);
+  accumulator += dt;
+  while (accumulator >= STEP) { stepPhysics(STEP); accumulator -= STEP; }
+  STATE.noticeTimer = Math.max(0, STATE.noticeTimer - dt);
+  animate(dt);
+  renderUI();
+  requestAnimationFrame(frame);
 }
 
-/**
- * FAST UI RENDERER
- */
-function renderUI(tsActive, centriActive, turboActive, fuelCut) {
-  const cleanRpm = Math.max(0, Math.round(STATE.rpm));
-  document.getElementById('uiRpmVal').textContent = cleanRpm;
-  
-  const needleAngle = -110 + (cleanRpm / 10000) * 220;
-  document.getElementById('rpmNeedle').setAttribute('transform', `rotate(${needleAngle} 100 100)`);
-
-  const boostPct = Math.min(100, (STATE.boostPsi / 40) * 100);
-  document.getElementById('uiBoostBar').style.width = boostPct + '%';
-  document.getElementById('uiBoostVal').textContent = STATE.boostPsi.toFixed(1) + ' PSI';
-  
-  document.getElementById('uiSpeed').textContent = Math.round(STATE.speedMph) + ' MPH';
-  document.getElementById('uiThrottleVal').textContent = Math.round(STATE.throttle * 100) + '%';
-  document.getElementById('uiBrakeVal').textContent = Math.round(STATE.brake * 100) + '%';
-  document.getElementById('uiClutchVal').textContent = Math.round(STATE.clutch * 100) + '%';
-  document.getElementById('uiHp').textContent = STATE.hp + ' HP';
-
-  // Component Labels
-  document.getElementById('tsClutchLabel').textContent = tsActive ? "CLUTCH: ON" : "CLUTCH: OFF";
-  document.getElementById('centriClutchLabel').textContent = centriActive ? "CLUTCH: ON" : "CLUTCH: OFF";
-
-  const stageEl = document.getElementById('uiStageActive');
-  if (tsActive) { stageEl.textContent = 'STAGE 1: TWIN-SCREW ACTIVE'; stageEl.style.color = 'var(--accent-blue)'; }
-  else if (centriActive) { stageEl.textContent = STATE.tune === 'race' ? 'STAGE 2: CENTRIFUGAL ACTIVE' : 'STREET: CENTRIFUGAL TO REDLINE'; stageEl.style.color = 'var(--accent-yellow)'; }
-  else if (turboActive) { stageEl.textContent = 'STAGE 3: TURBOCHARGER ACTIVE'; stageEl.style.color = 'var(--accent-orange)'; }
-
-  const msgEl = document.getElementById('uiStateMsg');
-  if (fuelCut) { msgEl.textContent = 'HARD REV LIMITER (BOUNCE)'; msgEl.style.color = 'var(--accent-red)'; }
-  else if (STATE.speedMph < 1 && STATE.throttle < 0.05) { msgEl.textContent = 'IDLE / PARKED'; msgEl.style.color = 'var(--accent-green)'; }
-  else if (STATE.throttle > 0.05) { msgEl.textContent = 'ACCELERATING (BOOST)'; msgEl.style.color = 'var(--accent-blue)'; }
-  else { msgEl.textContent = 'COASTING / ENGINE BRAKING'; msgEl.style.color = 'var(--text-dim)'; }
-
-  document.getElementById('badgeTS').textContent = tsActive ? "CLUTCHED [ON]" : "BYPASS [OFF]";
-  document.getElementById('badgeTS').className = "badge " + (tsActive ? "badge-on" : "badge-off");
-  document.getElementById('badgeCentri').textContent = centriActive ? "CLUTCHED [ON]" : "BYPASS [OFF]";
-  document.getElementById('badgeCentri').className = "badge " + (centriActive ? "badge-on" : "badge-off");
-  
-  const bTurbo = document.getElementById('badgeTurbo');
-  if (STATE.tune === 'street') { bTurbo.textContent = "BYPASS (STREET)"; bTurbo.className = "badge badge-off"; }
-  else if (turboActive) { bTurbo.textContent = "FULL BOOST [ON]"; bTurbo.className = "badge badge-on"; }
-  else { bTurbo.textContent = "STANDBY (STATIONARY)"; bTurbo.className = "badge badge-warn"; }
-
-  const bExhaust = document.getElementById('badgeExhaust');
-  bExhaust.textContent = STATE.tune === 'race' ? "RACE DUMP" : "STREET SILENCED";
-  bExhaust.className = "badge " + (STATE.tune === 'race' ? "badge-warn" : "badge-on");
-
-  // Rotor animations
-  document.getElementById('rotorTS1').setAttribute('transform', `translate(35, 55) rotate(${STATE.tsAngle})`);
-  document.getElementById('rotorTS2').setAttribute('transform', `translate(65, 55) rotate(${-STATE.tsAngle})`);
-  document.getElementById('impellerCSC').setAttribute('transform', `translate(50, 55) rotate(${STATE.centriAngle})`);
-  document.getElementById('wheelCompressor').setAttribute('transform', `translate(30, 48) rotate(${STATE.turboAngle})`);
-  document.getElementById('wheelTurbine').setAttribute('transform', `translate(30, 238) rotate(${STATE.turboAngle})`);
-
-  // Valves
-  const tsBypassClosed = tsActive;
-  document.getElementById('valveTSBar').setAttribute('transform', tsBypassClosed ? 'rotate(90)' : 'rotate(0)');
-  document.getElementById('valveTSBar').setAttribute('stroke', tsBypassClosed ? '#ff1744' : '#00e676');
-  document.getElementById('labelValvTS').textContent = tsBypassClosed ? "TS BYPASS: CLOSED" : "TS BYPASS: OPEN";
-  document.getElementById('labelValvTS').setAttribute('fill', tsBypassClosed ? '#ff5252' : '#00e676');
-  
-  const centriBypassClosed = centriActive;
-  document.getElementById('valveCentriBar').setAttribute('transform', centriBypassClosed ? 'rotate(90)' : 'rotate(0)');
-  document.getElementById('valveCentriBar').setAttribute('stroke', centriBypassClosed ? '#ff1744' : '#00e676');
-  document.getElementById('labelValvCentri').textContent = centriBypassClosed ? "CSC BYPASS: CLOSED" : "CSC BYPASS: OPEN";
-  document.getElementById('labelValvCentri').setAttribute('fill', centriBypassClosed ? '#ff5252' : '#00e676');
-
-  // Vertical Turbo Valve Fix: rotate(0) = horizontal = Blocked/Closed. rotate(90) = vertical = Pass-through/Open.
-  const turboBypassClosed = (STATE.tune === 'race' && turboActive);
-  document.getElementById('valveTurboIntakeBar').setAttribute('transform', turboBypassClosed ? 'rotate(0)' : 'rotate(90)');
-  document.getElementById('valveTurboIntakeBar').setAttribute('stroke', turboBypassClosed ? '#ff1744' : '#00e676');
-  document.getElementById('labelValvTurboIn').textContent = turboBypassClosed ? "TURBO BYPASS: CLOSED" : "TURBO BYPASS: OPEN";
-  document.getElementById('labelValvTurboIn').setAttribute('fill', turboBypassClosed ? '#ff5252' : '#00e676');
-
-  // Exhaust Split Valve Fix: rotate(0) = horizontal line (blocks Street). rotate(90) = vertical line (blocks Race)
-  const isRaceExhaust = (STATE.tune === 'race');
-  document.getElementById('valveExhaustSplitBar').setAttribute('transform', isRaceExhaust ? 'rotate(0)' : 'rotate(90)');
-  document.getElementById('valveExhaustSplitBar').setAttribute('stroke', isRaceExhaust ? '#ff1744' : '#00e676');
-  document.getElementById('labelValvExhaust').textContent = isRaceExhaust ? "EXHAUST BYPASS: RACE DUMP" : "EXHAUST BYPASS: MUFFLED";
-  document.getElementById('labelValvExhaust').setAttribute('fill', isRaceExhaust ? '#ff5252' : '#00e676');
-
-  document.getElementById('raceFlame').style.opacity = (STATE.tune === 'race' && STATE.rpm > 6500 && STATE.throttle > 0.8) ? '1' : '0';
-
-  // Glow flows
-  document.getElementById('flow_ts_in_trunk').style.strokeDashoffset = STATE.flowOffset;
-  document.getElementById('flow_ts_out_trunk').style.strokeDashoffset = STATE.flowOffset;
-  document.getElementById('flow_centri_in_trunk').style.strokeDashoffset = STATE.flowOffset * 1.2;
-  document.getElementById('flow_centri_out_trunk').style.strokeDashoffset = STATE.flowOffset * 1.2;
-  document.getElementById('flow_turbo_in_trunk').style.strokeDashoffset = STATE.flowOffset * 1.5;
-  document.getElementById('flow_turbo_out_trunk').style.strokeDashoffset = STATE.flowOffset * 1.5;
-
-  document.getElementById('flow_through_ts').style.strokeDashoffset = STATE.flowOffset;
-  document.getElementById('flow_ts_bypass').style.strokeDashoffset = STATE.flowOffset;
-  document.getElementById('flow_through_centri').style.strokeDashoffset = STATE.flowOffset * 1.2;
-  document.getElementById('flow_centri_bypass').style.strokeDashoffset = STATE.flowOffset * 1.2;
-  document.getElementById('flow_through_turbo').style.strokeDashoffset = STATE.flowOffset * 1.5;
-  document.getElementById('flow_turbo_bypass').style.strokeDashoffset = STATE.flowOffset * 1.5;
-
-  document.getElementById('flow_through_ts').style.opacity = tsActive ? "1" : "0.1";
-  document.getElementById('flow_ts_bypass').style.opacity = tsActive ? "0.1" : "1";
-  document.getElementById('flow_through_centri').style.opacity = centriActive ? "1" : "0.1";
-  document.getElementById('flow_centri_bypass').style.opacity = centriActive ? "0.1" : "1";
-  document.getElementById('flow_through_turbo').style.opacity = turboBypassClosed ? "1" : "0.1";
-  document.getElementById('flow_turbo_bypass').style.opacity = turboBypassClosed ? "0.1" : "1";
-  
-  document.getElementById('flow_ex_race').style.opacity = (STATE.tune === 'race') ? "1" : "0.08";
-  document.getElementById('flow_ex_street').style.opacity = (STATE.tune === 'street') ? "1" : "0.08";
+/* ============================================================
+   RENDERING
+   ============================================================ */
+const cache = {};
+const $ = (id) => cache[id] || (cache[id] = document.getElementById(id));
+const setText = (id, t) => { const el = $(id); if (el.textContent !== t) el.textContent = t; };
+const badge = (id, text, kind) => { setText(id, text); $(id).className = 'badge badge-' + kind; };
+const NS = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs, parent, text) {
+  const el = document.createElementNS(NS, tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  if (text !== undefined) el.textContent = text;
+  parent.appendChild(el);
+  return el;
 }
 
-window.addEventListener('DOMContentLoaded', () => {
-  drawTachTicks();
-  resetVehicle();
-  requestAnimationFrame(updatePhysics);
-});
+function updateGearUI() {
+  setText('uiGear', STATE.gear === 0 ? 'N' : STATE.gear === -1 ? 'R' : String(STATE.gear));
+}
+
+const STAGE_UI = {
+  ts:     ['1: TWIN-SCREW', 'var(--accent-blue)'],
+  centri: ['2: CENTRIFUGAL', 'var(--accent-yellow)'],
+  turbo:  ['3: TURBOCHARGER', 'var(--accent-orange)']
+};
+
+function stateMessage() {
+  const S = STATE;
+  if (S.noticeTimer > 0) return [S.notice, 'var(--accent-red)'];
+  if (S.fuelCut || (S.rpm > ENGINE.maxRpm - 200 && S.throttle > 0.2)) return ['REV LIMITER', 'var(--accent-red)'];
+  if (S.spinning && Math.abs(S.wheelMps - S.speedMps) > 0.5) return ['WHEELSPIN', 'var(--accent-orange)'];
+  const moving = Math.abs(S.speedMps) > 0.4;
+  if (S.brake > 0.05 && moving) return ['BRAKING', 'var(--accent-orange)'];
+  if (S.gear === 0 || S.clutch >= 0.8) return S.throttle > 0.05 ? ['FREE REVVING', 'var(--accent-yellow)'] : [moving ? 'ROLLING IN NEUTRAL' : 'IDLE / PARKED', 'var(--accent-green)'];
+  if (S.throttle > 0.05) return ['ACCELERATING', 'var(--accent-blue)'];
+  return moving ? ['ENGINE BRAKING', 'var(--text-dim)'] : ['IDLE / PARKED', 'var(--accent-green)'];
+}
+
+function setValve(barId, labelId, closed, closedDeg, text) {
+  $(barId).setAttribute('transform', `rotate(${closed ? closedDeg : 90 - closedDeg})`);
+  $(barId).setAttribute('stroke', closed ? '#ff1744' : '#00e676');
+  setText(labelId, text);
+  $(labelId).style.fill = closed ? '#ff6b7f' : '#00e676';   // style, because the class sets fill in CSS
+}
+
+function renderUI() {
+  const S = STATE;
+  const race = S.tune === 'race';
+  const ts = S.stage === 'ts', centri = S.stage === 'centri', turbo = S.stage === 'turbo';
+
+  // Gauges
+  setText('uiRpmVal', String(Math.round(S.rpm / 10) * 10));
+  $('uiRpmVal').style.fill = S.rpm > 8500 ? '#ff5270' : '#fff';
+  $('rpmNeedle').setAttribute('transform', `rotate(${-110 + clamp(S.rpm / 10000, 0, 1) * 220} 100 100)`);
+  $('vtecLight').style.opacity = S.rpm > ENGINE.vtecRpm ? 1 : 0.15;
+  $('uiBoostBar').style.width = clamp(S.boostPsi / 40, 0, 1) * 100 + '%';
+  setText('uiBoostVal', S.boostPsi.toFixed(1) + ' PSI');
+  setText('uiSpeed', Math.round(Math.abs(S.speedMps) * 2.23694) + ' MPH');
+  setText('uiThrottleVal', Math.round(S.throttle * 100) + '%');
+  setText('uiBrakeVal', Math.round(S.brake * 100) + '%');
+  setText('uiClutchVal', Math.round(S.clutch * 100) + '%');
+
+  // Telemetry
+  setText('uiHp', Math.round(S.hp) + ' HP');
+  setText('uiPeak', Math.round(S.peakHp) + ' HP');
+  setText('ui060', S.run.t60 === null ? '--' : S.run.t60.toFixed(2) + ' s');
+  setText('uiQuarter', S.run.tQuarter === null ? '--' : `${S.run.tQuarter.toFixed(2)} s @ ${Math.round(S.run.trap)} mph`);
+  setText('uiStageActive', STAGE_UI[S.stage][0]);
+  $('uiStageActive').style.color = STAGE_UI[S.stage][1];
+  const [msg, color] = stateMessage();
+  setText('uiStateMsg', msg);
+  $('uiStateMsg').style.color = color;
+
+  // Stage matrix
+  setText('tsRange', '0-3.5k');
+  setText('centriRange', race ? '3.5-5.5k' : '3.5k+');
+  badge('badgeTS', ts ? 'CLUTCHED [ON]' : 'BYPASS [OFF]', ts ? 'on' : 'off');
+  badge('badgeCentri', centri ? 'CLUTCHED [ON]' : 'BYPASS [OFF]', centri ? 'on' : 'off');
+  const shaft = Math.round(S.spool * 140) + 'k RPM';
+  if (!race) badge('badgeTurbo', 'BYPASS (STREET)', 'off');
+  else if (turbo) badge('badgeTurbo', 'ON @ ' + shaft, 'on');
+  else badge('badgeTurbo', 'SPOOLING @ ' + shaft, 'warn');
+  badge('badgeExhaust', race ? 'RACE DUMP' : 'STREET SILENCED', race ? 'warn' : 'on');
+  setText('tsClutchLabel', ts ? 'CLUTCH: ON' : 'CLUTCH: OFF');
+  setText('centriClutchLabel', centri ? 'CLUTCH: ON' : 'CLUTCH: OFF');
+
+  // Rotors
+  $('rotorTS1').setAttribute('transform', `translate(35, 55) rotate(${S.tsAngle})`);
+  $('rotorTS2').setAttribute('transform', `translate(65, 55) rotate(${-S.tsAngle})`);
+  $('impellerCSC').setAttribute('transform', `translate(50, 57) rotate(${S.centriAngle})`);
+  $('wheelCompressor').setAttribute('transform', `translate(30, 52) rotate(${S.turboAngle})`);
+  $('wheelTurbine').setAttribute('transform', `translate(30, 242) rotate(${S.turboAngle})`);
+
+  // Valves. Second-to-last arg is the bar angle that blocks that pipe.
+  setValve('valveTSBar', 'labelValvTS', ts, 90, 'TS BYPASS: ' + (ts ? 'CLOSED' : 'OPEN'));
+  setValve('valveCentriBar', 'labelValvCentri', centri, 90, 'CSC BYPASS: ' + (centri ? 'CLOSED' : 'OPEN'));
+  setValve('valveTurboIntakeBar', 'labelValvTurboIn', turbo, 0, turbo ? 'CLOSED' : 'OPEN');
+  setValve('valveExhaustSplitBar', 'labelValvExhaust', race, 0, race ? 'EXHAUST: RACE DUMP' : 'EXHAUST: MUFFLED');
+
+  // Flows: one offset per dash pattern, inherited through CSS variables
+  $('schematicSvg').style.setProperty('--intake', S.intakeFlow);
+  $('schematicSvg').style.setProperty('--exhaust', S.exhaustFlow);
+  const dim = (id, on) => { $(id).style.opacity = on ? 1 : 0.1; };
+  dim('flow_through_ts', ts);         dim('flow_ts_bypass', !ts);
+  dim('flow_through_centri', centri); dim('flow_centri_bypass', !centri);
+  dim('flow_through_turbo', turbo);   dim('flow_turbo_bypass', !turbo);
+  dim('flow_ex_race', race);          dim('flow_ex_street', !race);
+  $('raceFlame').style.display = race && S.rpm > 6500 && S.throttle > 0.8 ? '' : 'none';
+
+  renderDyno();
+}
+
+/* ---------- Tach face ---------- */
+function polar(cx, cy, r, deg) {
+  const a = (deg - 90) * Math.PI / 180;
+  return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+}
+function arcPath(cx, cy, r, from, to) {
+  const [x0, y0] = polar(cx, cy, r, from), [x1, y1] = polar(cx, cy, r, to);
+  return `M ${x0} ${y0} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x1} ${y1}`;
+}
+function drawTach() {
+  $('tachTrack').setAttribute('d', arcPath(100, 100, 75, -110, 110));
+  $('tachRedlineArc').setAttribute('d', arcPath(100, 100, 75, 88, 110));
+  for (let i = 0; i <= 10; i++) {
+    const angle = -110 + i * 22, color = i >= 9 ? '#ff5270' : '#9fb0c4';
+    svgEl('line', { x1: 100, y1: 26, x2: 100, y2: 15, stroke: color, 'stroke-width': 2.5, transform: `rotate(${angle} 100 100)` }, $('tachTicks'));
+    const [x, y] = polar(100, 100, 58, angle);
+    svgEl('text', { x, y: y + 4, fill: color, 'font-size': 11, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'var(--font-mono)' }, $('tachTicks'), i);
+  }
+}
+
+/* ---------- Dyno chart ---------- */
+const DYNO = { x0: 62, x1: 420, y0: 590, y1: 300, minRpm: 1000, maxRpm: 9000, maxHp: 1000 };
+const dynoX = (rpm) => DYNO.x0 + (rpm - DYNO.minRpm) / (DYNO.maxRpm - DYNO.minRpm) * (DYNO.x1 - DYNO.x0);
+const dynoY = (hp) => DYNO.y0 - hp / DYNO.maxHp * (DYNO.y0 - DYNO.y1);
+let dynoHoverRpm = null;
+
+function drawDyno() {
+  const g = $('dynoGrid');
+  for (let hp = 0; hp <= DYNO.maxHp; hp += 250) {
+    svgEl('line', { x1: DYNO.x0, x2: DYNO.x1, y1: dynoY(hp), y2: dynoY(hp), stroke: hp ? '#1a2230' : '#33415a' }, g);
+    svgEl('text', { x: DYNO.x0 - 8, y: dynoY(hp) + 3, 'text-anchor': 'end', class: 'component-sub' }, g, hp);
+  }
+  for (let k = 1; k <= 9; k += 2) svgEl('text', { x: dynoX(k * 1000), y: DYNO.y0 + 16, 'text-anchor': 'middle', class: 'component-sub' }, g, k + 'k');
+  for (const rpm of [3500, 5500]) svgEl('line', { x1: dynoX(rpm), x2: dynoX(rpm), y1: DYNO.y1, y2: DYNO.y0, stroke: '#33415a', 'stroke-dasharray': '2 4' }, g);
+  const zones = [['TWIN-SCREW', 1000, 3500], ['CENTRIF.', 3500, 5500], ['TURBO (RACE)', 5500, 9000]];
+  for (const [name, a, b] of zones) svgEl('text', { x: (dynoX(a) + dynoX(b)) / 2, y: DYNO.y1 - 6, 'text-anchor': 'middle', class: 'component-sub' }, g, name);
+  for (const tune of ['street', 'race']) {
+    let d = '';
+    for (let rpm = DYNO.minRpm; rpm <= DYNO.maxRpm; rpm += 50) d += `${d ? 'L' : 'M'}${dynoX(rpm).toFixed(1)},${dynoY(wotHp(rpm, tune)).toFixed(1)}`;
+    $(tune === 'race' ? 'dynoRace' : 'dynoStreet').setAttribute('d', d);
+  }
+  const hit = $('dynoHit');
+  hit.addEventListener('pointermove', (e) => {
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('schematicSvg').getScreenCTM().inverse());
+    dynoHoverRpm = clamp(DYNO.minRpm + (p.x - DYNO.x0) / (DYNO.x1 - DYNO.x0) * (DYNO.maxRpm - DYNO.minRpm), DYNO.minRpm, DYNO.maxRpm);
+  });
+  hit.addEventListener('pointerleave', () => { dynoHoverRpm = null; });
+}
+
+function renderDyno() {
+  const race = STATE.tune === 'race';
+  $('dynoRace').style.opacity = race ? 1 : 0.35;
+  $('dynoStreet').style.opacity = race ? 0.35 : 1;
+  const rpm = clamp(STATE.rpm, DYNO.minRpm, DYNO.maxRpm);
+  $('dynoDot').setAttribute('cx', dynoX(rpm));
+  $('dynoDot').setAttribute('cy', dynoY(clamp(STATE.hp, 0, DYNO.maxHp)));
+  const hover = dynoHoverRpm !== null;
+  $('dynoCross').style.display = hover ? '' : 'none';
+  if (hover) {
+    $('dynoCross').setAttribute('x1', dynoX(dynoHoverRpm));
+    $('dynoCross').setAttribute('x2', dynoX(dynoHoverRpm));
+    setText('dynoRead', `${Math.round(dynoHoverRpm / 50) * 50} RPM: race ${Math.round(wotHp(dynoHoverRpm, 'race'))} / street ${Math.round(wotHp(dynoHoverRpm, 'street'))} HP`);
+  } else setText('dynoRead', 'Dot = you, right now');
+}
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+for (const name in PEDALS) {
+  $(PEDALS[name].slider).addEventListener('input', (e) => { keyOwned[name] = false; STATE[name] = e.target.value / 100; });
+}
+drawTach();
+drawDyno();
+setTune('race');
+resetVehicle();
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>
