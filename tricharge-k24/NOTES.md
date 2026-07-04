@@ -2,19 +2,22 @@
 
 > **Single-file app:** [`index.html`](./index.html) (originally named `k24_tri_charge_sim.html` during prototyping).
 
-## Baseline Prototype Audit (May 2026)
+## Milestone 1: Audit, Bugfixes & Physics Rebalance
 
-The original prototype visualized a sequential tri-charge K24 schematic (twin-screw + centrifugal + turbo) with Street/Race maps, a tachometer, and SVG plumbing animations.
+- **6 UI/logic fixes:** race flame CSS override, frozen exhaust dashes, speed-teleporting downshifts/reverse (`gearIsSafe()`), sticky `Shift+W` throttle, valve label CSS specificity, and SVG tach/label/IC-fin alignment.
+- **Physics model:**
+  - Fixed timestep: `STEP = 1 / 480` s.
+  - Naturally aspirated base torque curve (`ENGINE.naTorque`) with the **VTEC high-cam step at 5,800 rpm**.
+  - Stage handover hysteresis around `3,500 rpm` and `5,500 rpm`.
+  - Compressor parasitic drag (`compressorDragNm`) and charge-density recovery: peak dropped from **~1,700 hp → ~970 hp (Race)** and **~705 hp (Street)**.
+  - Tire traction limit (`tireMu = 1.4`): 0–60 mph went from **1.4 s → ~3.2 s** with wheelspin in 1st gear.
+  - Turbo pre-spool + lag while exhaust passes through the turbine.
+- **Telemetry:** Live dyno chart, 0–60 / 1/4-mile timers, peak HP, VTEC indicator, mobile layout.
 
-### Issues Identified for First Fix Pass
-1. **Race exhaust flame never turned off** — CSS flicker animation overrode JS opacity, leaving the flame burning at idle and in Street mode.
-2. **Frozen exhaust flow** — intake dashes animated, exhaust dashes did not.
-3. **Speed-teleporting shifts** — shifting 8th -> 1st at 177 mph snapped speed to 39 mph; shifting to reverse at speed stopped instantly.
-4. **Sticky throttle input** — releasing `W` while holding `Shift` left throttle stuck on; tapping `E` interrupted throttle ramp due to keyboard repeat handling.
-5. **Valve labels wouldn't recolor** — CSS specificity beat JS updates.
-6. **SVG alignment glitches** — off-center tach arc, overlapping RPM/boost labels, intercooler fins floating outside their box.
+## Design Decisions After Brainstorming
 
-### Physics & Plumbing Flaws Spotted
-- Raw torque scaling implied ~1,700 hp at redline — well beyond what a 2.4L engine realistically swallows at 40 psi.
-- Turbo was labeled "stationary" even while Race exhaust flowed straight through the turbine.
-- No post-turbo intercooler: hottest 40 psi discharge air flowed straight into the plenum.
+After reviewing "go wild" feature proposals (synthesized audio, drag strip ghost racing, engine blow-up teardown, nitrous/anti-lag, living heat-glowing schematic, `IC-3`), three core decisions locked the direction:
+
+1. **Sim first, game later:** Skip arcade/gamey features until real airflow physics, tuning, and ECU maps are solid.
+2. **2 intercoolers, placed properly (no `IC-3`):** Rather than adding a 3rd cooler, fix the plumbing — previously *both* intercoolers sat upstream of the turbo, cooling unheated air. Moving `IC-2` directly before the intake plenum cools every boost stage.
+3. **K24/K20 Frankenbuild baseline:** "No-budget block with everything top of the line," supporting NA as well as pick-and-choose across all 3 forced-induction slots.
