@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Twin-bank 6-rotor engine</title>
-<meta name="claude:search" content="Interactive engineering workbench for a twin-bank six-rotor Wankel rotary engine. Orbit, section and explode a 3D assembly with a numbered parts list, scrub the shaft angle, and watch a dimensioned chamber section, pressure and torque charts and a meshing gear train move in step. Change bore radius, eccentricity, rotor width, boost and tooth counts to see displacement, power and design checks update. White drawing-sheet look with magenta anodised housings.">
+<meta name="claude:search" content="Real-time rotary engine simulator. Start, rev and load a twin-bank six-rotor Wankel engine, hear its exhaust, run dyno pulls, tune mixture and spark, and break or rebuild apex seals from knock, over-revving or heat. A second view is a design workbench with a 3D cutaway, chamber section, gear train and design checks. Tachometer and gauges sit beside a magenta 3D engine on a white test-cell page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -34,6 +34,7 @@ svg{display:block;width:100%}svg text{font-family:B612,Verdana,sans-serif;fill:v
 <body>
 
 <style>
+body[data-mode=sim] .only-d,body[data-mode=design] .only-s{display:none!important}
 header{padding:20px max(2.4vw,16px) 16px;display:flex;flex-wrap:wrap;gap:14px 40px;align-items:end;justify-content:space-between}
 header p{margin:6px 0 0;font-size:14px;color:var(--mute)}
 #keys{display:flex;flex-wrap:wrap;gap:10px 30px;margin:0}
@@ -62,17 +63,43 @@ header p{margin:6px 0 0;font-size:14px;color:var(--mute)}
 .f input[type=number]{width:70px;height:30px;text-align:right;border:1px solid var(--rule);background:var(--bg);border-radius:3px;font-size:14px;padding:0 5px;appearance:textfield;-moz-appearance:textfield}
 .f input::-webkit-inner-spin-button{display:none}.f span{width:34px;color:var(--mute);font-size:13px}
 #inputs h3{margin:12px 0 2px;font-size:14px;color:var(--acc)}
+.wide{margin-bottom:8px}.wide button{flex:1;padding:0 4px}.full{width:100%}#cell h3{font-size:14px;color:var(--acc);margin:14px 0 6px}#cell h3:first-child{margin-top:0}.note{font-size:13px;color:var(--mute);margin:0}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;margin-top:6px}.opt select{width:132px;padding:0 8px}
+.tick{display:flex;align-items:center;gap:10px;font-size:14px;min-height:34px;cursor:pointer}.tick input{width:18px;height:18px;accent-color:var(--accbg);margin:0}
+#cell .row button{flex:1;padding:0 6px}#status{margin:0;font-size:15px;text-align:right;flex:1 1 200px;color:var(--ink)}#status.bad{color:var(--bad);font-weight:700}
+#big{display:grid;grid-template-columns:1fr 1fr;margin:0 0 8px;text-align:center}#big dt{font-size:13px;color:var(--mute)}#big dd{margin:0;font-size:24px;line-height:1.2}#big div{display:flex;flex-direction:column-reverse}#big small{font-size:13px;color:var(--mute);margin-left:3px}
+.m{padding:5px 0;font-size:14px}.m div{display:flex;justify-content:space-between}.m i{display:block;position:relative;height:7px;border-radius:4px;background:light-dark(#e2dde5,#38343d);margin-top:3px}.m u{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--ink)}.m s{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--bad)}.m.hi u{background:var(--bad)}.m.hi .num{color:var(--bad);font-weight:700}
 .row{display:flex;gap:6px;margin-bottom:4px}.row select{flex:1}
-@media(max-width:1080px){#bench{height:auto;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#stage{grid-column:1/-1;order:-1;height:min(68vh,620px);border:0;border-bottom:1px solid var(--rule)}.side+.side,#inputs{border-left:1px solid var(--rule)}}
+@media(max-width:1080px){#gauges{order:0}#cell{order:1}#tach{max-width:320px;margin:auto}#bench{height:auto;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#stage{grid-column:1/-1;order:-1;height:min(68vh,620px);border:0;border-bottom:1px solid var(--rule)}.side+.side,#inputs{border-left:1px solid var(--rule)}}
 @media(max-width:600px){#bench{grid-template-columns:minmax(0,1fr)}#inputs{border:0!important;border-top:1px solid var(--rule)!important}.seg button{padding:0 9px}#keys{gap:10px 22px}.f input[type=number]{font-size:16px}#stage{height:66vh}}
 </style>
 <header>
   <div><h1>Twin-bank 6-rotor engine</h1><p>Two counter-rotating three-rotor banks, geared to one output shaft</p></div>
-  <dl id="keys"></dl>
+  <div class="seg" id="mode" role="group" aria-label="View"></div>
+  <dl id="keys" class="only-d"></dl>
+  <p id="status" class="only-s" role="status"></p>
 </header>
 <main>
 <section id="bench" aria-label="3D assembly">
-  <div class="side"><h3>Parts list</h3><ul id="parts"></ul></div>
+  <div class="side only-d"><h3>Parts list</h3><ul id="parts"></ul></div>
+  <div class="side only-s" id="cell">
+    <h3>Dyno</h3>
+    <div class="seg wide" id="ld" role="group" aria-label="Dyno load"></div>
+    <div class="f"><div><label for="holdr">Hold at</label><output id="holdv" class="num"></output></div><input type="range" id="holdr" min="1500" max="9500" step="100"></div>
+    <button id="pull" class="full">Run a power pull</button>
+    <h3>Time</h3>
+    <div class="seg wide" id="ts" role="group" aria-label="Time speed"></div>
+    <p class="note" id="tnote"></p>
+    <h3>Realism</h3>
+    <div class="seg wide" id="rp" role="group" aria-label="Realism preset"></div>
+    <div class="opt"><label for="o-damage">Damage</label><select id="o-damage"><option value="0">Off</option><option value="1">Real</option><option value="3">Harsh, 3×</option></select></div>
+    <div class="opt"><label for="o-warm">Heat builds</label><select id="o-warm"><option value="1">Real time</option><option value="10">10× faster</option><option value="30">30× faster</option></select></div>
+    <label class="tick"><input type="checkbox" id="o-limiter"> Rev limiter</label>
+    <label class="tick"><input type="checkbox" id="o-knockCtl"> Knock control</label>
+    <label class="tick"><input type="checkbox" id="o-heatCut"> Overheat shutdown</label>
+    <label class="tick"><input type="checkbox" id="o-flood"> Can flood</label>
+    <div class="row" style="margin-top:8px"><button id="warm">Warm it up</button><button id="cool">Cool it down</button></div>
+  </div>
   <div id="stage">
     <div id="wait">Loading the 3D assembly…</div>
     <svg id="lead" aria-hidden="true"></svg>
@@ -87,11 +114,34 @@ header p{margin:6px 0 0;font-size:14px;color:var(--mute)}
       <div class="seg"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
     </div>
   </div>
-  <div class="side" id="inputs">
+  <div class="side only-s" id="gauges"><svg id="tach" viewBox="0 0 260 214" role="img" aria-label="Tachometer"></svg><dl id="big"></dl><div id="mets"></div></div>
+  <div class="side only-d" id="inputs">
     <div class="row"><select id="preset" aria-label="Preset"></select><button id="reset">Reset</button></div>
     <div id="fields"></div>
   </div>
 </section>
+
+<style>
+.fig3{display:flex;flex-wrap:wrap;gap:14px 44px;margin:0 0 20px}.fig3 dd{margin:0;font-size:clamp(30px,3.6vw,44px);line-height:1.05}.fig3 dt{font-size:14px;color:var(--mute)}.fig3 div{display:flex;flex-direction:column-reverse}.fig3 small{font-size:16px;color:var(--mute);margin-left:5px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px clamp(20px,3vw,44px)}@media(max-width:820px){.pair{grid-template-columns:minmax(0,1fr)}}
+.act{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+<section class="band only-s" id="dyno"><div class="in">
+  <div class="top"><div><h2>Dyno pulls</h2><p class="mute" id="dcap"></p></div><div class="act"><button id="pull2">Run a power pull</button><button id="clr">Clear runs</button></div></div>
+  <dl class="fig3" id="peak"></dl>
+  <div class="pair"><div class="plot"><h3>Power at the output shaft</h3><p>kW</p><svg id="cK"></svg><div class="tip"></div></div><div class="plot"><h3>Torque at the output shaft</h3><p>N·m</p><svg id="cN"></svg><div class="tip"></div></div></div>
+</div></section>
+
+<style>
+#tf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px clamp(20px,3vw,44px)}#tf h3{color:var(--acc);font-size:15px;margin:0 0 4px}#tf .f input[type=range]{height:28px}
+#pipes{min-width:860px}.scroll{overflow-x:auto}
+@media(max-width:820px){#tf{grid-template-columns:minmax(0,1fr)}#tf>div{margin-bottom:14px}}
+</style>
+<section class="band only-s" style="background:var(--panel)"><div class="in">
+  <div class="top"><div><h2>Tune and plumbing</h2><p class="mute">Changes take effect while it runs. Dashed boxes are empty slots, plain pipe for now, ready for turbos.</p></div><button id="stock">Back to stock tune</button></div>
+  <div class="scroll" tabindex="0" aria-label="Plumbing diagram"><svg id="pipes" viewBox="0 0 1180 250"></svg></div>
+  <div id="tf" style="margin-top:22px"></div>
+</div></section>
 
 <style>
 #two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,3vw,48px);align-items:center}
@@ -126,12 +176,12 @@ header p{margin:6px 0 0;font-size:14px;color:var(--mute)}
 @media(max-width:820px){.charts{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band" style="background:var(--panel)"><div class="in">
-  <div class="top"><div><h2>Cycle and torque</h2><p class="mute">Each chamber takes 1080° of shaft rotation for its four strokes. Drag on a chart to move the engine.</p></div></div>
+  <div class="top"><div><h2 id="cyh"></h2><p class="mute" id="cyp"></p></div></div>
   <div class="charts">
     <div class="plot"><h3>Chamber pressure</h3><p id="pcap"></p><svg id="cP"></svg><div class="tip"></div></div>
     <div class="plot"><h3>Pressure against volume</h3><p>Log scales. Loop area is the work done.</p><svg id="cV"></svg><div class="tip"></div></div>
-    <div class="plot"><h3>Gas torque over one shaft turn</h3><p>Ticks along the top mark each rotor firing.</p><svg id="cT"></svg><div class="tip"></div></div>
-    <div id="fig"></div>
+    <div class="plot only-d"><h3>Gas torque over one shaft turn</h3><p>Ticks along the top mark each rotor firing.</p><svg id="cT"></svg><div class="tip"></div></div>
+    <div id="fig" class="only-d"></div>
   </div>
 </div></section>
 
@@ -140,7 +190,7 @@ header p{margin:6px 0 0;font-size:14px;color:var(--mute)}
 th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--rule);vertical-align:top}th{font-weight:400;color:var(--mute);font-size:14px}
 td.n,th.n{text-align:right;padding-right:0;padding-left:10px;white-space:nowrap}
 </style>
-<section class="band"><div class="in">
+<section class="band only-d"><div class="in">
   <div class="top"><div><h2>Gear train</h2><p class="mute">Seen from the front. The idler flips the left bank so both sides push the output the same way.</p></div></div>
   <div class="charts" style="align-items:center">
     <svg id="gears" role="img" aria-label="Gear train to scale"></svg>
@@ -163,7 +213,26 @@ details{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px}summar
 #run output{min-width:5ch;text-align:right;display:inline-block}
 @media(max-width:600px){#bk,#fw{display:none}#run .a{flex-basis:180px}#run .s{flex:1 1 100%}#run .s input{width:auto;flex:1}}
 </style>
-<section class="band"><div class="in">
+<style>
+#hw{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px clamp(24px,4vw,56px)}@media(max-width:900px){#hw{grid-template-columns:minmax(0,1fr)}}
+#htab{width:100%;border-collapse:collapse;font-size:15px}#htab td{vertical-align:middle;padding-block:7px}#htab button{min-height:36px}#htab tr.on td:first-child{color:var(--acc);font-weight:700}
+.sl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;min-width:96px}.sl i{height:10px;border-radius:3px;background:light-dark(#e2dde5,#38343d);overflow:hidden}.sl u{display:block;height:100%;background:var(--ink)}.sl .x{background:var(--bad)}.sl .w u{background:var(--warn)}
+#log{list-style:none;margin:0;padding:0;font-size:15px}#log li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}#log .bad{font-weight:700}#log time{color:var(--mute);font-variant-numeric:tabular-nums}
+@media(max-width:600px){#htab th,#htab td{padding-right:6px}#htab td.n{padding-left:4px}#htab td:nth-child(3){white-space:normal;width:52px;font-size:14px}.sl{min-width:60px;gap:3px}#htab button{padding:0 7px}}
+</style>
+<section class="band only-s" id="health"><div class="in">
+  <div class="top"><div><h2 id="hh">Engine health</h2><p class="mute" id="hcap"></p></div><div class="act"><button id="comp">Compression test</button><button id="reb">Full rebuild</button></div></div>
+  <div id="hw"><div><table id="htab"><thead><tr><th>Rotor</th><th>Apex seals A, B, C</th><th class="n">Compression, bar</th><th class="n"></th></tr></thead><tbody></tbody></table></div>
+  <div><h3>Event log</h3><ul id="log"></ul></div></div>
+  <details><summary>What is simulated, and what is not yet</summary><ul>
+    <li>All 18 chambers and eight pipe volumes are solved 24,000 times a second: gas flow through the ports, burning, wall heat, seal leakage and shaft inertia. Speed, vacuum, exhaust heat, misfires and power come out of that.</li>
+    <li>The sound is the exhaust flow of each bank sent down a pipe, plus gear whine, starter and knock. It is not a recording.</li>
+    <li>Knock depends on squeeze, heat, spark and octane. It chips apex seals, a chipped seal leaks, and a broken one kills two faces of the rotor.</li>
+    <li>Pressure waves in the runners, side seals, oil burning and turbos are not modelled yet.</li>
+    <li>It is tuned to believable rotary figures, not to dyno data from a real engine. Treat the numbers as estimates.</li>
+  </ul></details>
+</div></section>
+<section class="band only-d"><div class="in">
   <div id="fin">
     <div><div class="top"><h2>Specification</h2><button id="copy">Copy spec</button></div><table id="spec"><tbody></tbody></table></div>
     <div><div class="top"><h2 id="chead">Design checks</h2></div><ul id="checks"></ul></div>
@@ -178,15 +247,29 @@ details{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px}summar
   </ul></details>
 </div></section>
 </main>
-<div id="run" role="group" aria-label="Motion">
+<div id="run" class="only-d" role="group" aria-label="Motion">
   <button id="play">Pause</button>
   <button id="bk" aria-label="Back 10 degrees">−10°</button><button id="fw" aria-label="Forward 10 degrees">+10°</button>
   <div class="a"><label for="ang">Shaft</label><input type="range" id="ang" min="0" max="1080" step="1" value="40"><output id="angv">40°</output></div>
   <div class="s"><label for="slow">Playback</label><input type="range" id="slow" min="2" max="60" value="9"><output id="slowv"></output></div>
 </div>
+<style>
+#dock{position:sticky;bottom:0;z-index:5;background:light-dark(#17141a,#2b2832);color:#fff;display:flex;gap:8px 16px;align-items:center;padding:9px max(2.4vw,16px) calc(9px + env(safe-area-inset-bottom,0px));flex-wrap:wrap}
+#dock button{background:transparent;border-color:#ffffff70;color:#fff;min-height:44px}#dock #go{background:#c2126f;border-color:#c2126f;min-width:104px;font-size:16px;font-weight:700}#dock #go.stop{background:transparent;border-color:#fff}
+#dock #rev{touch-action:none;user-select:none;-webkit-user-select:none}#dock #rev:active{background:#c2126f;border-color:#c2126f}#dock button[aria-pressed=true]{background:#fff;color:#17141a;border-color:#fff}
+#dock .a{flex:1 1 220px;display:flex;align-items:center;gap:12px;font-size:15px}#dock .a input{height:36px}#dock output{min-width:4.4ch;text-align:right}#vol{width:84px!important}
+#dock .a label{flex:none}#dock kbd{font:inherit;font-size:13px;opacity:.75}
+@media(max-width:760px){#dock kbd,#vol{display:none}#dock .a{order:5;flex-basis:100%}#dock #go{flex:1}}
+</style>
+<div id="dock" class="only-s" role="group" aria-label="Engine controls">
+  <button id="go">Start</button>
+  <button id="rev">Rev <kbd>hold W</kbd></button>
+  <div class="a"><label for="thr">Throttle</label><input type="range" id="thr" min="0" max="100" value="0"><output id="thrv" class="num">0%</output></div>
+  <button id="snd" aria-pressed="true">Sound</button><input type="range" id="vol" min="0" max="100" aria-label="Volume">
+</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<script>{
+<script id="engine">
 // ---- Engine model. Lengths in mm, angles in degrees unless a name ends in R (radians) ----
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
 const mod = (a, n) => ((a % n) + n) % n;
@@ -303,6 +386,231 @@ function solve(p) {
   return r;
 }
 
+// ==== Live engine ====
+// 18 working chambers plus the plumbing volumes, stepped 24,000 times a second.
+// Every cell holds air, fuel and burned gas with one temperature; cells trade mass through openings.
+// The exhaust flow doubles as the sound. Runs in a worker; also runs in Node for tests.
+const TUNE = { lam: .87, lead: 28, split: 12, limit: 9000, cutType: 'spark', overrun: true, idle: 1100, octane: 98, inertia: .5, amb: 20, tb: 75, plen: 4, exh: 80, mute: 35, cool: 100 };
+const REAL = { damage: 1, warm: 10, flood: true, limiter: true, knockCtl: true, heatCut: true };
+const SR = 24000;
+
+function makeSim(p, tune, real) {
+  const Rg = 287, uA = 680, uB = .16, AMB = 26, NC = 27, CH = 0, PL = 1, EX = 2, DP = 3;
+  const nb = (b, k) => 18 + b * 4 + k;                         // plumbing cell k of bank b
+  const F = () => new Float64Array(NC), ma = F(), mf = F(), mb = F(), U = F(), V = F(), P = F(), T = F();
+  let q = { ...TUNE, ...tune }, o = { ...REAL, ...real }, r = solve(p), pA = 101325, tA = 293;
+  const uOf = t => uA * t + uB * t * t / 2, tOf = u => (Math.sqrt(uA * uA + 2 * uB * u) - uA) / uB;
+  const fill = (i, v, pp, t, burned = 0) => { V[i] = v; const m = pp * v / (Rg * t); ma[i] = m * (1 - burned); mb[i] = m * burned; mf[i] = 0; U[i] = m * uOf(t); T[i] = t; P[i] = pp; };
+  const vol = c => (r.Vc + r.Vs / 2 * (1 - Math.cos(2 / 3 * c * RAD))) * 1e-6;
+  const lobe = (c, a, b, ru, rd) => c <= a || c >= b ? 0 : Math.min(1, (c - a) / ru, (b - c) / rd);
+  const s = {
+    th: 40, w: 0, ign: false, crank: false, thr: 0, thrA: 0, mode: 'free', hold: 4000, load: 0, li: 0, iac: .3,
+    seal: new Float64Array(18).fill(1), broke: new Uint8Array(18), bearing: 1, gears: 1, warp: 0, seized: false, wet: new Float64Array(6), pud: new Float64Array(6), vap: new Float64Array(6),
+    Tw: 293, To: 293, Tr: 293, Tm: [293, 293], t: 0, retard: 0, cutF: 0, hot: false,
+    map: [101, 101], egt: [293, 293], lamS: 1, tq: 0, knock: 0, kn6: new Float64Array(6), miss: new Float64Array(6), airFlow: 0, fuelFlow: 0, blow: [0, 0], pops: [0, 0], log: [], trace: new Float32Array(6 * 361).fill(1), comp: null, pull: null, runs: 0, fires: 0
+  };
+  const fired = new Uint8Array(18), burn0 = F(), dur = F(), xb = F(), fuel0 = F(), kI = F(), pI = F(), tI = F(), kDone = new Uint8Array(18), pkC = F();
+  const rand = Math.random, say = (txt, bad) => { s.log.unshift({ t: s.t, txt, bad: !!bad }); s.log.length = Math.min(s.log.length, 30); };
+
+  function plumb() {                                            // sizes that come from the tune
+    for (const b of [0, 1]) for (const [k, v] of [[CH, 2.5e-3], [PL, q.plen * 1e-3], [EX, 2.2e-3], [DP, 5e-3]]) { const i = nb(b, k), f = V[i] ? v / V[i] : 1; V[i] = v; ma[i] *= f; mf[i] *= f; mb[i] *= f; U[i] *= f; }
+    tA = q.amb + 273.15; fill(AMB, 1e6, pA, tA);
+  }
+  function reset() { tA = q.amb + 273.15; for (let i = 0; i < 18; i++) fill(i, vol(cOf(i)), pA, tA); for (const b of [0, 1]) { fill(nb(b, CH), 2.5e-3, pA, tA); fill(nb(b, PL), q.plen * 1e-3, pA, tA); fill(nb(b, EX), 2.2e-3, pA, tA, 1); fill(nb(b, DP), 5e-3, pA, tA, 1); } fill(AMB, 1e6, pA, tA); s.Tw = s.To = s.Tr = tA; s.Tm = [tA, tA]; s.egt = [tA, tA]; }
+  function cOf(i) { const n = i / 3 | 0; return mod(s.th + r.off(n) - 90 + 360 * (i % 3), 1080); }
+
+  // Move gas from the higher-pressure cell to the lower one through an opening of area A. Returns kg, + from a to b.
+  let dt = 1 / SR;
+  function xfer(a, b, A) {
+    if (A <= 0) return 0;
+    let u = a, d = b, sg = 1; if (P[b] > P[a]) { u = b; d = a; sg = -1; }
+    const pr = P[d] / P[u]; if (pr > .99999) return 0;
+    const z = pr < .54 ? 0 : (pr - .54) / .46, mt = ma[u] + mf[u] + mb[u];
+    let dm = A * P[u] / Math.sqrt(Rg * T[u]) * .676 * Math.sqrt(1 - z * z) * dt;
+    const lim = (P[u] - P[d]) * .4 / (1.35 * Rg * T[u]) * Math.min(V[u], V[d]); if (dm > lim) dm = lim; if (dm > .3 * mt) dm = .3 * mt;
+    const f = dm / mt, x = ma[u] * f, y = mf[u] * f, w = mb[u] * f, h = dm * (uOf(T[u]) + Rg * T[u]);
+    if (u !== AMB) { ma[u] -= x; mf[u] -= y; mb[u] -= w; U[u] -= h; }
+    if (d !== AMB) { ma[d] += x; mf[d] += y; mb[d] += w; U[d] += h; }
+    return sg * dm;
+  }
+
+  // ---- Devices that forced induction will drop into. Today each is a plain length of pipe. ----
+  const inlet = b => xfer(AMB, nb(b, CH), .0052);               // compressor goes here
+  const outlet = b => xfer(nb(b, EX), nb(b, DP), Math.PI / 4 * (q.exh / 1000) ** 2 * .85);   // turbine and wastegate go here
+
+  // ---- Sound: one pipe per bank, a pair of reflecting waves ----
+  const wg = [0, 1].map(() => ({ a: new Float32Array(1024), b: new Float32Array(1024), n: 0, lp: 0, hp: 0, last: 0, m1: 0, m2: 0, lv: 0, pu: 0 })); let gp = 0, inLP = 0, sp = 0;
+  function pipeSound(k, flow) {
+    const g = wg[k], cs = Math.sqrt(1.33 * Rg * Math.max(300, T[nb(k, DP)])), N = Math.min(1000, Math.max(8, 1.9 / cs * SR | 0)), i = g.n, j = (i - N) & 1023;
+    const back = g.b[j], src = flow * 1.25 + (rand() - .5) * flow * .35, f = src + back * .72, out = g.a[j];
+    g.a[i] = f; g.lp += (out - g.lp) * .55; g.b[i] = -g.lp * .78; g.n = (i + 1) & 1023;
+    const raw = out - g.last * .92; g.last = out; g.lv += (raw * raw - g.lv) * (raw * raw > g.lv ? .004 : .0006);
+    // Loud pulses steepen into a rasp on the way down the pipe
+    const rm = Math.sqrt(g.lv) + 1e-5, u = raw / rm, d1 = u - g.pu; g.pu = u; const bite = Math.min(1, rm * 45), rad = Math.tanh(.8 * u + .45 * u * u * bite + d1 * 1.7 * bite) * rm ** .6;
+    const c = .06 + .62 * (1 - q.mute / 100) ** 1.4; g.m1 += (rad - g.m1) * c; g.m2 += (g.m1 - g.m2) * Math.min(1, c * 1.6);
+    return g.m2 * (2.6 - q.mute / 62);
+  }
+
+  const wrap = a => a >= 2160 ? a - 2160 : a >= 1080 ? a - 1080 : a; let offs = [0, 1, 2, 3, 4, 5].map(n => mod(r.off(n) - 90, 1080)), stepN = 0, idleT = 0, slowN = 0, missRoll = 0, trq = 0, sumT = 0, sumN = 0, fAir = 0, fFuel = 0, qWall = 0, qRot = 0, exH = [0, 0], exM = [0, 0], kPk = 0, cutNow = false;
+  function one(scale) {
+    dt = scale / SR; s.t += dt;
+    const rpm = s.w * 60 / TAU, dth = s.w * dt / RAD, load = Math.min(1.2, s.map[0] / 100), cold = Math.min(1, Math.max(0, (343 - s.Tw) / 55));
+    // ECU
+    const ecu = s.ign && !s.seized && !s.hot, cranking = rpm < 420, clearFlood = cranking && s.thr > .9;
+    const lamT = cranking ? .75 : (load > .75 ? q.lam : load < .55 ? .97 : .97 + (q.lam - .97) * (load - .55) / .2) * (1 - .17 * cold);
+    const adv = q.lead * (.3 + .7 * Math.min(1, rpm / 4500)) + 13 * Math.max(0, .85 - load) * Math.min(1, Math.max(0, (rpm - 1300) / 1500)) - s.retard + (rpm > 420 && rpm < 2000 && s.thr < .02 ? Math.min(12, Math.max(-14, (q.idle * (1 + .35 * cold) - rpm) * .045)) : 0);   // spark steadies the idle faster than air can
+    if (o.limiter) { if (rpm > q.limit) cutNow = true; else if (rpm < q.limit - 130) cutNow = false; } else cutNow = false;
+    const over = q.overrun && s.thr < .02 && rpm > 2100, fuelOn = ecu && rpm > 40 && !clearFlood && !over && !(cutNow && q.cutType === 'fuel') && s.comp === null, sparkOn = ecu && !(cutNow && q.cutType === 'spark') && s.comp === null;
+    // throttle plates and idle air valve
+    s.thrA += ((s.comp ? 1 : s.thr) - s.thrA) * Math.min(1, dt * 28);
+    const tgt = q.idle * (1 + .35 * cold); if (ecu && s.thr < .02 && rpm < 2200) { idleT += (tgt - rpm) * dt * .0003; idleT = Math.min(.9, Math.max(-.06, idleT)); }
+    const iac = ecu ? Math.min(1, Math.max(.02, .14 + idleT + (tgt - rpm) * .00018 * (rpm < 2200) + .22 * cold + (cranking ? .35 : 0))) : .02;
+    const Ab = Math.PI / 4 * (q.tb / 1000) ** 2 * .82, At = Ab * (1 - Math.cos((3 + 84 * s.thrA) * RAD)) + iac * 2.6e-4;
+
+    for (let i = 0; i < NC; i++) if (i !== AMB) { const m = ma[i] + mf[i] + mb[i]; T[i] = tOf(U[i] / m); P[i] = m * Rg * T[i] / V[i]; }
+
+    let torque = 0; const fl = [0, 0], swirl = (4 + s.w * .042) ** .8, th0 = s.th % 1080; stepN++;
+    for (let n = 0; n < 6; n++) {
+      const b = n < 3 ? 0 : 1, pl = nb(b, PL), ex = nb(b, EX), a0 = th0 + offs[n];
+      for (let k = 0; k < 3; k++) {
+        const i = n * 3 + k, c = wrap(a0 + 360 * k), c2 = c + dth, v2 = vol(c2), dv = v2 - V[i];
+        torque += (P[i] - pA) * (dv / (dth * RAD || 1)); if (P[i] > pkC[i]) pkC[i] = P[i];
+        U[i] -= P[i] * dv; V[i] = v2;
+        const rel = c > 540 ? c - 1080 : c;
+        if (k === 0) s.trace[n * 361 + (c / 3 | 0)] = P[i] / 1e5;
+        // intake: fuel goes in with the air, some of it clinging to the port as a puddle
+        const Ai = c > 572 && c < 850 ? lobe(c, PORT.io, PORT.ic, 60, 70) * 1.55e-3 : 0;
+        if (Ai) {
+          const d = xfer(pl, i, Ai); if (d > 0) {
+            const mp = ma[pl] + mf[pl] + mb[pl], da = d * ma[pl] / mp, back = d * mf[pl] / mp; fAir += da; const inj = fuelOn ? Math.max(0, da / (14.7 * lamT) * (cranking ? 1 + cold * .9 : 1) - back) : 0;   // meter on fresh air, less fuel blown back earlier fFuel += inj;
+            const X = .1 + .4 * cold; s.pud[n] += inj * X; let v = inj * (1 - X) + s.vap[n]; s.vap[n] = 0; v = Math.min(v, d * .25); mf[i] += v; U[i] -= v * 1.6e5;
+          }
+        }
+        const Ae = c > 195 && c < 588 ? lobe(c, PORT.eo, PORT.ec, 55, 55) * 1.15e-3 : 0;
+        if (Ae) { const d = xfer(i, ex, Ae); fl[b] += d / dt; if (d > 0) { exH[b] += d * T[i]; exM[b] += d; } }
+        // spark
+        if (!fired[i] && rel > -adv && rel < 60) {
+          fired[i] = 1; xb[i] = 0; fuel0[i] = 0; kDone[i] = 0; kI[i] = 0;
+          const m = ma[i] + mf[i] + mb[i], lam = ma[i] / (14.7 * Math.max(1e-9, mf[i])), res = mb[i] / m;
+          const pMiss = lam < .52 || lam > 1.42 || res > .46 ? 1 : Math.max(0, (res - .3) * 1.5, (lam - 1.22) * 3, (.62 - lam) * 5, (s.wet[n] - .55) * 2.4);
+          if (lam < .5 && o.flood) s.wet[n] = Math.min(1, s.wet[n] + .05);
+          if (sparkOn && rand() >= pMiss) {
+            const kr = rpm / 1000, dl = lam - .88; fuel0[i] = Math.min(mf[i], ma[i] / 14.7);
+            dur[i] = (60 + 5.8 * kr) * (1 + 1.5 * Math.max(0, res - .06)) * (1 + 3 * dl * dl) * (1 + .007 * (q.split - 12)) * (.95 + rand() * .1); burn0[i] = rel + 5 + .5 * kr; pI[i] = P[i]; tI[i] = T[i]; s.fires++;
+            s.miss[n] *= .9; s.wet[n] *= .8; if (n === 0) s.lamS += (lam - s.lamS) * .2;
+          } else { if (sparkOn && rpm > 100) s.miss[n] = s.miss[n] * .9 + .1; if (rpm < 420 && mf[i] > 1e-6 && o.flood) s.wet[n] = Math.min(1, s.wet[n] + .012); if (mf[i] < 1e-7) s.wet[n] *= .93; }
+        } else if (fired[i] && rel > 250) fired[i] = 0;
+        // burn and end-gas knock
+        if (fuel0[i] > 0 && xb[i] < .999) {
+          const x = (rel - burn0[i]) / dur[i]; if (x > 0) {
+            const nx = x >= 1 ? 1 : 1 - Math.exp(-5 * x ** 2.7), df = Math.min(mf[i], ma[i] / 14.7, fuel0[i] * (nx - xb[i])); xb[i] = nx; mf[i] -= df; ma[i] -= 14.7 * df; mb[i] += 15.7 * df; U[i] += df * 44e6 * .895;
+            if (!kDone[i] && nx < .93 && rel < 90) { const tu = tI[i] * (P[i] / pI[i]) ** .255; kI[i] += dt * 1e3 / (17.68 * (q.octane / 100) ** 3.402 * (P[i] / 101325) ** -1.7 * Math.exp(3800 / tu)) * .62; if (kI[i] > 1) { kDone[i] = 1; const hit = (1 - nx) * P[i] / 1e5 * .5; if (hit > .6) { kPk = Math.max(kPk, hit); s.kn6[n] = Math.max(s.kn6[n], hit); hurtKnock(i, n, k, hit); if (o.knockCtl) s.retard = Math.min(16, s.retard + .5); sp += hit * .02; } } }
+          }
+        }
+        // walls and seals
+        const S = .03 + 55 * v2, Tw = .6 * s.Tw + .4 * s.Tr + 60, hq = (stepN + i & 3) ? 0 : .0105 * P[i] ** .8 * swirl * T[i] ** -.53 * S * (T[i] - Tw) * dt * 4 * (x_burn(rel) ? 1.5 : 1); if (hq) { U[i] -= hq; if (hq > 0) { qWall += hq * .66; qRot += hq * .34; } }
+        if (!(stepN + i & 3)) { const ap = i, lk = s.broke[ap] ? 9e-5 : 1.15e-6 + (1 - s.seal[ap]) ** 2 * 9e-6 + s.warp * 6e-6; xfer(i, n * 3 + (k + 2) % 3, lk * 4); }
+      }
+      // puddle dries into the port
+      if (s.pud[n] > 0) { const e = s.pud[n] * dt / (.12 + 1.6 * cold); s.pud[n] -= e; if (rpm > 60) s.vap[n] += e; }
+    }
+    // plumbing
+    for (const b of [0, 1]) {
+      const pl = nb(b, PL), ex = nb(b, EX), dp = nb(b, DP); inlet(b); xfer(nb(b, CH), pl, At); outlet(b); xfer(dp, AMB, Math.PI / 4 * (q.exh / 1000) ** 2 * (.98 - q.mute / 260));
+      // unburned fuel lighting off in a hot exhaust
+      if (mf[ex] > 2.2e-5 && ma[ex] > 14.7 * mf[ex] * .25 && T[ex] > 720 && s.blow[b] <= 0 && rand() < dt * 55) { s.blow[b] = 1; s.pops[b]++; }
+      if (s.blow[b] > 0) { const df = Math.min(mf[ex], ma[ex] / 14.7) * Math.min(1, dt * 900); mf[ex] -= df; ma[ex] -= df * 14.7; mb[ex] += df * 15.7; U[ex] += df * 44e6 * .8; s.blow[b] -= dt * 160; }
+      const h1 = 9 * (T[ex] - s.Tm[b]) * dt, h2 = 6 * (T[dp] - (s.Tm[b] * .7 + tA * .3)) * dt; U[ex] -= h1; U[dp] -= h2; s.Tm[b] += (h1 - (3.2 * (s.Tm[b] - tA) + 1.6e-8 * (s.Tm[b] ** 4 - tA ** 4) * .11) * dt) / 420 * Math.max(3, o.warm);
+      U[pl] += .5 * (s.Tw * .3 + tA * .7 - T[pl]) * dt; s.map[b] += (P[pl] / 1000 - s.map[b]) * dt * 25;
+    }
+    // shaft
+    const visc = 1 + 1.1 * Math.exp(-(s.To - 288) / 24), fr = (50 * visc + 14 * rpm / 1000) * 1e3 * r.disp * 1e-3 / TAU * (1 + (1 - s.bearing) ** 2 * 5) * Math.min(1, s.w / 3);
+    const st = s.crank && !s.seized && rpm < 380 ? 360 * (1 - rpm / 400) : 0; trq += (torque * (dth > 1e-9 ? 1 : 0) - fr - trq) * Math.min(1, dt * 14);
+    let ld = 0;
+    if (s.mode === 'hold' || s.mode === 'pull') { const ws = (s.mode === 'hold' ? s.hold : s.pull.set) * TAU / 60, er = s.w - ws; s.li = Math.min(3000, Math.max(0, s.li + er * dt * 260)); ld = Math.min(4000, Math.max(0, s.li + er * 26)); } else s.li = 0;
+    s.load = ld; sumT += torque - fr; sumN++;
+    let tn = torque - fr - ld + st; if (s.seized) tn -= 4000 * Math.min(1, s.w / 5);
+    s.w += tn / q.inertia * dt; if (s.w < 0 || (s.w < .4 && !s.crank)) s.w = Math.max(0, s.w - dt * 2) * .999; if (s.w < 1e-3 && s.crank && !s.seized) s.w = .5; s.th += s.w * dt / RAD; if (s.th > 1080 * 1000) s.th -= 1080 * 1000;
+    if (++slowN >= 240) { slowly(slowN * dt, rpm); slowN = 0; }
+    // sound
+    gp = (gp + s.w * dt * p.zb) % TAU; inLP += (P[nb(0, PL)] - P[nb(1, PL)] - inLP) * .3; sp *= .985;
+    const kn = sp > .002 ? Math.sin(s.t * TAU * 6100) * sp : 0, whine = Math.sin(gp) * Math.min(1, rpm / 7000) * (.006 + .012 * Math.min(1, ld / 700)), stN = st ? Math.sin(gp * 2.3) * .05 + Math.sin(gp * 1.15) * .05 : 0;
+    const mech = whine + kn + stN + (rand() - .5) * .012 * Math.min(1, rpm / 4000) * (1 + 4 * (1 - s.bearing)) + inLP * 1.6e-6 * (1 + s.thrA * 4), A = pipeSound(0, fl[0]), B = pipeSound(1, fl[1]);
+    one.L = A * .8 + B * .4 + mech; one.R = B * .8 + A * .4 + mech;
+  }
+  const x_burn = rel => rel > -20 && rel < 130;
+
+  // ---- Damage ----
+  const soft = Array.from({ length: 18 }, () => .25 + 1.5 * rand() ** 2);   // no two seals are equally tough
+  const crack = (ap, n, why) => { if (s.broke[ap]) return; s.broke[ap] = 1; s.seal[ap] = 0; say(`${RNAME[n]} apex seal ${'ABC'[ap % 3]} broke: ${why}`, 1); };
+  function hurtKnock(i, n, k, hit) { if (!o.damage) return; const ap = n * 3 + (rand() < .6 ? k : (k + 1) % 3); s.seal[ap] = Math.max(0, s.seal[ap] - o.damage * (hit / 10) ** 2 * .0035 * soft[ap]); if (s.seal[ap] < .3 && rand() < .02 * o.damage) crack(ap, n, 'knock'); }
+  function slowly(h, rpm) {
+    // temperatures, sped up by the warm-up setting
+    const k = h * o.warm, stat = Math.min(1, Math.max(0, (s.Tw - 355) / 10)), rad = 60 + stat * (700 + rpm * .36) * q.cool / 100;
+    s.Tw += (qWall / h - rad * (s.Tw - tA) + 90 * (s.To - s.Tw)) / 4.2e4 * k; s.Tr += (qRot / h - 420 * (s.Tr - s.To)) / 9e3 * k;
+    const fp = (50 + 14 * rpm / 1000) * r.disp / TAU * s.w, oc = Math.min(1, Math.max(0, (s.To - 358) / 12)); s.To += (420 * (s.Tr - s.To) + fp * .8 - (25 + oc * (650 + rpm * .13) * (.4 + .6 * q.cool / 100)) * (s.To - tA) - 90 * (s.To - s.Tw)) / 1.6e4 * k;
+    qWall = qRot = 0;
+    s.tq += (sumT / sumN - s.tq) * Math.min(1, h * 9); sumT = sumN = 0;
+    s.airFlow += (fAir / h - s.airFlow) * Math.min(1, h * 6); s.fuelFlow += (fFuel / h - s.fuelFlow) * Math.min(1, h * 6); fAir = fFuel = 0;
+    for (const b of [0, 1]) { if (exM[b] > 1e-7) s.egt[b] += (exH[b] / exM[b] - s.egt[b]) * Math.min(1, h * 5); else s.egt[b] += (s.Tm[b] - s.egt[b]) * Math.min(1, h * .8); exH[b] = exM[b] = 0; }
+    s.knock = Math.max(kPk, s.knock * Math.exp(-h * 3)); kPk = 0; for (let n = 0; n < 6; n++) s.kn6[n] *= Math.exp(-h * 2); s.retard = Math.max(0, s.retard - h * .9);
+    s.oilP = s.w < 1 ? 0 : Math.min(6.2, rpm / 1000 * 1.35 * (1 + 1.4 * Math.exp(-(s.To - 290) / 30))) * (.3 + .7 * s.bearing) * Math.min(1, Math.max(.35, 1.9 - s.To / 460));
+    if (s.oilP == null) s.oilP = 0;
+    if (o.heatCut && !s.hot && s.Tw > 273 + 122) { s.hot = true; say('Overheat protection shut the engine down', 1); } if (s.hot && s.Tw < 273 + 100) s.hot = false;
+    if (o.damage && s.w > 5) {
+      const d = o.damage * h, ov = Math.max(0, rpm - 9400) / 1000, ht = Math.max(0, s.Tw - 390) / 10, oh = Math.max(0, s.To - 415) / 12, cd = s.To < 313 && rpm > 5000 ? 1 : 0;
+      for (let a = 0; a < 18; a++) { s.seal[a] = Math.max(0, s.seal[a] - d * (4e-6 * rpm / 7500 + ov * ov * .006 + ht * .006) * soft[a] * (.8 + rand() * .4)); if (!s.broke[a] && s.seal[a] < .25 && rand() < d * .5) crack(a, a / 3 | 0, ov ? 'over-revved' : ht ? 'overheated' : 'worn out'); }
+      if (ht && s.warp < 1) { const w0 = s.warp; s.warp = Math.min(1, s.warp + d * ht * .012); if (w0 < .3 && s.warp >= .3) say('Rotor housings are warping from heat', 1); }
+      const b0 = s.bearing; s.bearing = Math.max(0, s.bearing - d * (2e-6 + ov * ov * .006 + oh * .014 + cd * .0025 + (s.oilP < .5 && rpm > 1500 ? .02 : 0))); if (b0 >= .5 && s.bearing < .5) say('Bearings are knocking. Oil pressure is dropping', 1);
+      if (!s.seized && s.bearing < .06) { s.seized = true; say('Bearings welded themselves to the shaft. Engine seized', 1); }
+    }
+    // dyno pull and compression test
+    if (s.mode === 'pull') { const u = s.pull; u.wait -= h; if (u.wait < 0) { u.set += u.rate * h; const bin = Math.round(u.set / 100) * 100; if (bin !== u.bin && bin >= u.from + 100) { u.bin = bin; u.pts.push([bin, (s.load + 0) * p.zo / p.zb * .97, s.load * s.w * .97 / 1000]); } } if (u.set >= u.to || (u.wait < -1 && rpm < u.from * .55) || s.seized) { if (u.pts.length > 5) { u.done = 1; s.last = { n: ++s.runs, pts: u.pts.slice() }; say(`Pull ${s.runs} finished`); } else say('Pull stopped early', 1); s.mode = 'free'; s.thr = 0; s.pull = null; } }
+    if (s.comp) { s.comp.t += h; s.crank = true; if (s.comp.t > 3 && !s.comp.z) { s.comp.z = 1; pkC.fill(0); } if (s.comp.t > 5.5) { s.compRes = Array.from(pkC.subarray(0, 18), v => (v - pA) / 1e5); s.comp = null; s.crank = false; say('Compression test finished'); } }
+  }
+  const RNAME = ['L1', 'L2', 'L3', 'R1', 'R2', 'R3'];
+  reset();
+  return {
+    s, P, T, ma, mf, mb, one, nb,
+    run(n, scale, L, R2, stride = 1) { for (let i = 0; i < n; i++) { if (i % stride === 0) one(scale * stride); if (L) { L[i] = one.L; R2[i] = one.R; } } },   // stride 2 halves the work on slow machines
+    set(np, nq, no) { if (np) { p = np; r = solve(p); offs = offs.map((_, n) => mod(r.off(n) - 90, 1080)); for (let i = 0; i < 18; i++) { const v = vol(cOf(i)), f = v / V[i]; V[i] = v; ma[i] *= f; mf[i] *= f; mb[i] *= f; U[i] *= f; } } if (nq) { q = { ...q, ...nq }; plumb(); } if (no) o = { ...o, ...no }; },
+    pull() { if (s.w < 80 || s.mode === 'pull') { if (s.w < 80) say('Start the engine before a pull'); return; } s.mode = 'pull'; s.thr = 1; s.pull = { from: 2500, to: q.limit - 150, set: 2500, rate: 550, wait: 1.6, pts: [], bin: 0 }; },
+    compress() { if (s.w > 60) { say('Stop the engine before a compression test'); return; } if (s.seized) { say('It will not turn. The engine is seized', 1); return; } s.comp = { t: 0 }; s.compRes = null; },
+    rebuild(n) { const all = n == null; for (let a = 0; a < 18; a++) if (all || (a / 3 | 0) === n) { s.seal[a] = 1; s.broke[a] = 0; } if (all) { s.bearing = 1; s.warp = 0; s.seized = false; s.wet.fill(0); s.pud.fill(0); s.vap.fill(0); } else { s.wet[n] = 0; } s.compRes = null; say(all ? 'Full rebuild. Everything is new' : `${RNAME[n]} rebuilt with new seals`); },
+    cool() { reset(); s.w = 0; s.hot = false; s.crank = false; },
+    warm() { s.Tw = 273 + 86; s.To = 273 + 88; s.Tr = 273 + 110; s.pud.fill(0); s.wet.fill(0); }, stopWet() { if (o.flood && s.Tw < 325 && s.w > 40) { for (let n = 0; n < 6; n++) s.wet[n] = Math.min(1, s.wet[n] + .75); say('Shut down cold. The plugs are wet and it may flood'); } }
+  };
+}
+
+// Runs the engine against the clock. Used by the worker, or on the page itself if a worker is not allowed.
+function simHost(post) {
+  let S = null, scale = 1, snd = false, lead = .09, prev = 0, owe = 0, stride = 1, busy = 0, lastState = 0, lastTrace = 0, asleep = false, pl = 0, pr = 0;
+  const L = new Float32Array(4800), R2 = new Float32Array(4800);
+  return {
+    msg(d) {
+      if (d.init) { S = makeSim(d.p, d.q, d.o); S.set(d.p, d.q, d.o); }
+      if (!S) return; const s = S.s;
+      if (d.p && !d.init) S.set(d.p); if (d.q && !d.init) S.set(null, d.q); if (d.o && !d.init) S.set(null, null, d.o);
+      if ('thr' in d && s.mode !== 'pull') s.thr = d.thr; if ('ign' in d) { if (!d.ign && s.ign) S.stopWet(); s.ign = d.ign; if (!d.ign && s.mode === 'pull') { s.mode = 'free'; s.pull = null; s.thr = 0; } } if ('crank' in d) s.crank = d.crank;
+      if ('mode' in d && s.mode !== 'pull') s.mode = d.mode; if ('hold' in d) s.hold = d.hold; if ('scale' in d) scale = d.scale; if ('snd' in d) snd = d.snd; if ('lead' in d) lead = d.lead; if ('sleep' in d) asleep = d.sleep;
+      if (d.do === 'pull') S.pull(); if (d.do === 'comp') S.compress(); if (d.do === 'rebuild') S.rebuild(d.i); if (d.do === 'cool') S.cool(); if (d.do === 'warm') S.warm();
+    },
+    tick(now) {
+      const el = Math.min(.1, (now - (prev || now)) / 1000); prev = now; if (!S || asleep) return;
+      owe += el * SR * (snd ? 1 + Math.max(-.04, Math.min(.04, (.09 - lead) * .6)) : 1); let n = Math.min(4800, owe | 0); owe = Math.min(2400, owe - n); if (n < 1) return;
+      const t0 = performance.now(); S.run(n, scale, L, R2, stride); const used = (performance.now() - t0) / (n / SR * 1000); busy += (used - busy) * .05; if (busy > .75 && stride === 1) stride = 2;
+      if (snd) { const a = new Float32Array(n * 2), b = new Float32Array(n * 2); for (let i = 0; i < n; i++) { a[2 * i] = (pl + L[i]) / 2; a[2 * i + 1] = pl = L[i]; b[2 * i] = (pr + R2[i]) / 2; b[2 * i + 1] = pr = R2[i]; } post({ a, b }, [a.buffer, b.buffer]); }
+      const s = S.s; if (now - lastState > 15) {
+        lastState = now; const m = { st: { rpm: s.w * 60 / TAU, th: s.th, t: s.t, map: [...s.map], egt: [...s.egt], tm: [...s.Tm], lam: s.lamS, tq: s.tq, load: s.load, kn: s.knock, ret: s.retard, Tw: s.Tw, To: s.To, oil: s.oilP || 0, air: s.airFlow, fuel: s.fuelFlow, thr: s.thrA, mode: s.mode, pull: s.pull && { pts: s.pull.pts, set: s.pull.set }, last: s.last, comp: !!s.comp, crank: s.crank, ign: s.ign, seized: s.seized, hot: s.hot, busy, stride, pops: [...s.pops], miss: Array.from(s.miss) } };
+        if (now - lastTrace > 120) { lastTrace = now; m.st.trace = Float32Array.from(s.trace); m.st.seal = Array.from(s.seal); m.st.broke = Array.from(s.broke); m.st.bearing = s.bearing; m.st.warp = s.warp; m.st.wet = Math.max(...s.wet); m.st.compRes = s.compRes; m.st.log = s.log.slice(0, 12); m.st.node = [18, 19, 20, 21, 22, 23, 24, 25].map(i => [S.P[i] / 1000, S.T[i] - 273.15]); }
+        post(m);
+      }
+    }
+  };
+}
+</script>
+<script>{
+
 // ---- Page state ----
 const $ = id => document.getElementById(id), css = n => getComputedStyle(document.documentElement).getPropertyValue(n);
 const DEF = { R: 105, e: 15, b: 85.5, D: 320, cr: 10, rpm: 7500, map: 100, ve: 95, off: 60, zb: 44, zo: 48, zi: 24 };
@@ -313,18 +621,20 @@ const FIELDS = [
   ['Gear teeth'], ['zb', 'Bank pinions', 'T', 36, 50, 1], ['zo', 'Output gear', 'T', 36, 60, 1], ['zi', 'Idler', 'T', 18, 32, 1]];
 const PRESETS = { '4.2 L baseline': {}, '13B-size internals, 3.9 L': { b: 80 }, 'Boosted, 2 bar absolute': { map: 200, cr: 9 }, 'Banks firing in step': { off: 0 }, 'Long-stroke, tight seals': { R: 105, e: 17, b: 75 } };
 const STROKES = ['Intake', 'Compression', 'Power', 'Exhaust'], RN = ['L1', 'L2', 'L3', 'R1', 'R2', 'R3'];
-let p = { ...DEF }, S = { rot: 0, view: 'iso', cut: 'cut', ex: 0, bal: true, slow: 9, hide: [] }, th = 40, playing = !matchMedia('(prefers-reduced-motion:reduce)').matches, r;
+let p = { ...DEF }, S = { mode: 'sim', rot: 0, view: 'iso', cut: 'cut', ex: 0, bal: true, slow: 9, hide: [], vol: 60, snd: true, hold: 4000 }, Q = { ...TUNE }, O = { ...REAL }, runs = [], lv = null, th = 40, playing = !matchMedia('(prefers-reduced-motion:reduce)').matches, r;
 const f0 = n => Math.round(n).toLocaleString('en-US'), f1 = n => n.toFixed(1), f2 = n => n.toFixed(2);
 
 const clean = (o = {}) => { for (const f of FIELDS) if (f[1] && Number.isFinite(+o[f[0]])) p[f[0]] = Math.min(f[4], Math.max(f[3], +o[f[0]])); };
-const take = d => { if (!d) return; clean(d.p); if (d.S) for (const k in S) if (typeof d.S[k] === typeof S[k]) S[k] = d.S[k]; if (!(S.rot >= 0 && S.rot < 6)) S.rot = 0; if (!VIEWS[S.view]) S.view = 'iso'; if (!CUTS[S.cut]) S.cut = 'cut'; if (!Array.isArray(S.hide)) S.hide = []; if (Number.isFinite(d.th)) th = d.th; };
-const pack = () => ({ p, S, th });
+const take = d => { if (!d) return; clean(d.p); if (d.S) for (const k in S) if (typeof d.S[k] === typeof S[k]) S[k] = d.S[k]; if (!(S.rot >= 0 && S.rot < 6)) S.rot = 0; if (!VIEWS[S.view]) S.view = 'iso'; if (!CUTS[S.cut]) S.cut = 'cut'; if (!Array.isArray(S.hide)) S.hide = []; if (Number.isFinite(d.th)) th = d.th; for (const [T, src, base] of [[Q, d.Q, TUNE], [O, d.O, REAL]]) if (src) for (const k in base) if (typeof src[k] === typeof base[k]) T[k] = src[k]; if (S.mode !== 'design') S.mode = 'sim'; if (Array.isArray(d.runs)) runs = d.runs.filter(q => q && Array.isArray(q.pts)).slice(0, 4); };
+const pack = () => ({ p, S, th, Q, O, runs });
 const save = () => { try { localStorage.setItem('six-rotor-v1', JSON.stringify(pack())); } catch { } };
 const VIEWS = { iso: 'Iso', front: 'Front', side: 'Side', top: 'Top', gears: 'Gear end' }, CUTS = { shut: 'Closed', cut: 'Cutaway', open: 'Covers off' };
 
 // ---- Shared drawing helpers ----
 const path = (q, close = true) => 'M' + q.map(v => v[0].toFixed(2) + ' ' + v[1].toFixed(2)).join('L') + (close ? 'Z' : '');
 const ring = (n, f) => Array.from({ length: n }, (_, i) => f(i / n * TAU));
+const live = () => S.mode === 'sim' && lv?.trace;
+const prs = c => live() ? lv.trace[S.rot * 361 + Math.min(360, c / 3 | 0)] : r.P[c] / 100;   // bar, from the running engine or from the estimate
 const circ = (rad, n = 72) => ring(n, a => [rad * Math.cos(a), rad * Math.sin(a)]);
 function gearPts(N, m, add = 1, ded = 1.25, at = 0) {       // involute teeth, 20° pressure angle
   const rp = N * m / 2, rb = rp * Math.cos(20 * RAD), inv = a => Math.tan(a) - a, ra = rp + add * m, rf = rp - ded * m, out = [];
@@ -355,7 +665,7 @@ $('preset').onchange = e => { const v = PRESETS[e.target.value]; if (v) { p = { 
 $('reset').onclick = () => { p = { ...DEF }; changed(); };
 
 let dirty = false;
-function changed(skip) { r = solve(p); showFields(skip); statics(); dirty = true; save(); }
+function changed(skip) { r = solve(p); tell({ p }); showFields(skip); statics(); dirty = true; save(); }
 
 // ---- Numbers, tables and checks ----
 function statics() {
@@ -365,7 +675,7 @@ function statics() {
   const G = r.gear, rows = [['Left pinion', p.zb, p.rpm, 'cw'], ['Idler', p.zi, G.idRpm, 'ccw'], ['Output', p.zo, G.outRpm, 'cw'], ['Right pinion', p.zb, p.rpm, 'ccw']];
   $('gt').tBodies[0].innerHTML = rows.map(q => `<tr><td>${q[0]}<br><small class="mute">${q[3] === 'cw' ? 'clockwise' : 'counter-clockwise'}</small></td><td class="n">${q[1]}</td><td class="n">${q[1] * 4}</td><td class="n">${f0(q[2])}</td></tr>`).join('');
   $('gnote').textContent = G.ok ? `The output sits ${f1(r.xo)} mm right of centre. Dead centre, it would mesh with the left pinion as well as the idler, and the train would lock solid.` : 'These tooth counts cannot bridge this bank spacing. Add teeth or bring the banks closer.';
-  $('pcap').textContent = `Peak ${f1(r.pMax / 100)} bar at ${r.pMaxAt}° after top dead centre. Dots are the three chambers of the selected rotor.`;
+  $('pcap').textContent = S.mode === 'sim' ? 'Measured in the selected rotor, chamber A, as it runs. Dots are the three chambers.' : `Peak ${f1(r.pMax / 100)} bar at ${r.pMaxAt}° after top dead centre. Dots are the three chambers of the selected rotor.`;
   const step = solve({ ...p, off: 0 }).ripple * 100, now = r.ripple * 100, mx = Math.max(step, now);
   $('fig').innerHTML = `<div><strong class="num">${f0(now)}%</strong>peak-to-peak torque ripple with the banks staggered ${p.off}°</div><div class="cmp"><span>Now, ${p.off}° stagger: ${f0(now)}%</span><i style="width:${Math.max(1, now / mx * 100)}%;background:var(--accbg)"></i><span>Banks firing in step: ${f0(step)}%</span><i style="width:${step / mx * 100}%;background:var(--steel)"></i></div><p class="mute" style="font-size:15px;margin:0">Firing order ${r.fire.map(q => RN[q.i]).join(', ')}, gaps of ${[...new Set(r.gaps)].join('° and ')}°.</p>`;
   const spec = [['Displacement, 6 chambers', f0(r.disp * 1000) + ' cc'], ['R × e × b', `${p.R} × ${p.e} × ${p.b} mm`], ['Bore, long × short axis', `${f1(2 * (p.R + p.e))} × ${f1(2 * (p.R - p.e))} mm`], ['Bank pair, width × height', `${f0(p.D + 2 * r.hw)} × ${f0(2 * r.hh)} mm`], ['Compression ratio', f1(p.cr) + ' : 1'], ['Brake mean pressure', f1(r.bmep) + ' bar'], ['Indicated mean pressure', f1(r.imep) + ' bar'], ['Brake power, estimate', `${f0(r.kW)} kW (${f0(r.kW * 1.341)} hp)`], ['Output shaft', `${f0(r.outTq)} N·m at ${f0(G.outRpm)} rpm`], ['Output reduction', `${(p.zo / p.zb).toFixed(3)} : 1`], ['Phasing gears', `34T fixed, 51T in rotor, module ${f2(4 * p.e / 34)}`], ['Shaft journals', `⌀${f0(2.86 * p.e)} main, ⌀${f0(4.86 * p.e + 1)} rotor`]];
@@ -429,12 +739,12 @@ function tickSection() {
     for (let i = 0; i <= 40; i++) q.push(bore(g, t0 + TAU / 3 * i / 40));
     const mid = bore(g, t0 + TAU / 6), fl = rot(D.fl, t0).map(([x, y]) => [x + cx, y + cy]), fm = fl[14];
     q.push(...fl.reverse());
-    const lit = s === 2 ? .5 + .5 * Math.min(1, r.P[Math.round(c)] / r.pMax) : .62;
+    const lit = s === 2 ? .5 + .5 * Math.min(1, prs(Math.round(c)) * 100 / r.pMax) : .62;
     cw += `<path d="${path(q.map(D.F))}" fill="var(--s${s})" opacity="${lit.toFixed(2)}"/>`;
     const V = r.V(c), roomy = Math.hypot(mid[0] - fm[0], mid[1] - fm[1]) > 24, o = roomy ? D.F([(mid[0] + fm[0]) / 2, (mid[1] + fm[1]) / 2]) : D.F([fm[0] * .82 + cx * .18, fm[1] * .82 + cy * .18]);
     ct += `<circle cx="${o[0].toFixed(1)}" cy="${o[1].toFixed(1)}" r="8.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1"/><text x="${o[0].toFixed(1)}" y="${(o[1] + 3.6).toFixed(1)}" font-size="10" text-anchor="middle">${'ABC'[k]}</text>`;
     const el = $('chs').children[k].children;
-    el[0].style.borderColor = `var(--s${s})`; el[1].textContent = STROKES[s]; el[2].textContent = f1(r.P[Math.round(c)] / 100) + ' bar';
+    el[0].style.borderColor = `var(--s${s})`; el[1].textContent = STROKES[s]; el[2].textContent = f1(prs(Math.round(c))) + ' bar';
     el[3].firstChild.style.cssText = `width:${(V / (r.Vc + r.Vs) * 100).toFixed(1)}%;background:var(--s${s})`;
     el[4].textContent = `${f0(V)} cc, ${f0(mod(c, 270))}° into the stroke`;
     if (c < 26 || c > 1062) { const z = D.F(boreOff(g, 90 * RAD, -5)); cw += `<circle cx="${z[0]}" cy="${z[1]}" r="9" fill="light-dark(#fff3b0,#fff3b0)"/>`; }
@@ -466,7 +776,7 @@ function drawGears() {
 function tickGears() { const a = gearAngles(th); for (const k in a) $('g' + k).setAttribute('transform', `rotate(${(-a[k] / RAD % 360).toFixed(3)})`); }
 
 // ---- Charts ----
-const CH = {};
+const CH = {}; let pmNow = 0;
 function chart(id, o) {
   const svg = $(id), w = svg.clientWidth || 600, h = 300, L = 48, B = 30, T = o.top ?? 28, Rr = o.right ?? 12;
   const tx = o.logx ? Math.log : q => q, ty = o.logy ? Math.log : q => q;
@@ -486,15 +796,16 @@ function chart(id, o) {
 const cx = c => mod(c - 540, 1080);                 // chart starts at intake
 const nice = (m, n = 4) => { const s = m / n, e = 10 ** Math.floor(Math.log10(s)), k = [1, 2, 2.5, 5, 10].find(q => q * e >= s) * e, o = []; for (let v = 0; v <= m * 1.001; v += k) o.push(+v.toFixed(6)); return o; };
 function drawCharts() {
-  const pm = r.pMax / 100 * 1.08;
+  const top = live() ? Math.max(20, Math.ceil(Math.max(...lv.trace.subarray(S.rot * 361, S.rot * 361 + 360)) / 20 + .15) * 20) : r.pMax / 100 * 1.08, pm = pmNow = live() ? Math.max(top, pmNow > top + 30 ? 0 : pmNow) : top;
   chart('cP', {
     x: [0, 1080], y: [0, pm], yu: 'bar', yt: nice(pm), xt: [0, 270, 540, 810, 1080], xu: '°', top: 44, right: 24,
-    set: x => { const c = x + 540; go(c + 90 - r.off(S.rot)); },
-    tip: x => { const c = Math.round(mod(x + 540, 1080)); return `${STROKES[strokeOf(c)]}, ${Math.round(mod(c, 270))}° in\n${f1(r.P[c] / 100)} bar\n${f0(r.V(c))} cc`; },
-    draw: ({ X, Y, line, h, B, T }) => STROKES.map((n, s) => `<rect x="${X(s * 270) + 1}" y="${T - 22}" width="${X(270) - X(0) - 2}" height="6" rx="3" fill="var(--s${s})"/><text x="${(X(s * 270) + X(s * 270 + 270)) / 2}" y="${T - 28}" font-size="13" text-anchor="middle">${X(270) - X(0) < 88 && s === 1 ? 'Comp.' : n}</text><path d="M${X(s * 270)} ${T - 14}V${h - B}" stroke="var(--rule)"/>`).join('') + line(Array.from({ length: 361 }, (_, i) => [i * 3, r.P[Math.round(mod(i * 3 + 540, 1080))] / 100]), 'var(--ink)')
+    set: S.mode === 'sim' ? null : x => { const c = x + 540; go(c + 90 - r.off(S.rot)); },
+    tip: x => { const c = Math.round(mod(x + 540, 1080)); return `${STROKES[strokeOf(c)]}, ${Math.round(mod(c, 270))}° in\n${f1(prs(c))} bar\n${f0(r.V(c))} cc`; },
+    draw: ({ X, Y, line, h, B, T }) => STROKES.map((n, s) => `<rect x="${X(s * 270) + 1}" y="${T - 22}" width="${X(270) - X(0) - 2}" height="6" rx="3" fill="var(--s${s})"/><text x="${(X(s * 270) + X(s * 270 + 270)) / 2}" y="${T - 28}" font-size="13" text-anchor="middle">${X(270) - X(0) < 88 && s === 1 ? 'Comp.' : n}</text><path d="M${X(s * 270)} ${T - 14}V${h - B}" stroke="var(--rule)"/>`).join('') + line(Array.from({ length: 361 }, (_, i) => [i * 3, prs(Math.round(mod(i * 3 + 540, 1080)))]), 'var(--ink)')
   });
-  const vx = [r.Vc * .85, (r.Vc + r.Vs) * 1.1], py = [.3, pm * 1.2], part = (a, b) => Array.from({ length: (b - a) / 3 + 1 }, (_, i) => { const c = mod(a + i * 3, 1080); return [r.V(c), Math.max(.31, r.P[c] / 100)]; });
+  const vx = [r.Vc * .85, (r.Vc + r.Vs) * 1.1], py = [.3, pm * 1.2], part = (a, b) => Array.from({ length: (b - a) / 3 + 1 }, (_, i) => { const c = mod(a + i * 3, 1080); return [r.V(c), Math.max(.31, prs(c))]; });
   chart('cV', { x: vx, y: py, logx: 1, logy: 1, right: 26, yu: 'bar', yt: [.5, 1, 2, 5, 10, 20, 50, 100].filter(v => v < py[1]), xt: [100, 200, 400, 800].filter(v => v > vx[0] && v < vx[1]), xu: ' cc', draw: ({ line }) => [[540, 810, 0], [810, 1080, 1], [270, 540, 3], [0, 270, 2]].map(([a, b, s]) => line(part(a, b), `var(--s${s})`, 2.4)).join('') });
+  if (S.mode === 'sim') return tickCharts();
   const tM = Math.max(...r.T, ...r.TL, ...r.TR) * 1.1, tm = Math.min(0, ...r.TL, ...r.TR) * 1.1, S1 = a => a.map((v, i) => [i, v]);
   chart('cT', {
     x: [0, 360], y: [tm, tM], yu: 'N·m', yt: nice(tM), xt: [0, 90, 180, 270, 360], xu: '°', top: 44, right: 74,
@@ -511,14 +822,14 @@ function drawCharts() {
 function tickCharts() {
   let a = '', b = '';
   const P = CH.cP, V = CH.cV, T = CH.cT, dot = (x, y, s, k) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="var(--bg)" stroke="var(--s${s})" stroke-width="3"/><text x="${x.toFixed(1)}" y="${(y + 4.4).toFixed(1)}" font-size="12" text-anchor="middle">${'ABC'[k]}</text>`;
-  for (let k = 0; k < 3; k++) { const c = chamber(S.rot, k), s = strokeOf(c), q = r.P[Math.round(c)] / 100; a += dot(P.X(cx(c)), P.Y(q), s, k); b += dot(V.X(r.V(c)), V.Y(Math.max(.31, q)), s, k); }
-  P.cur.innerHTML = a; V.cur.innerHTML = b;
+  for (let k = 0; k < 3; k++) { const c = chamber(S.rot, k), s = strokeOf(c), q = prs(Math.round(c)); a += dot(P.X(cx(c)), P.Y(q), s, k); b += dot(V.X(r.V(c)), V.Y(Math.max(.31, q)), s, k); }
+  P.cur.innerHTML = a; V.cur.innerHTML = b; if (S.mode === 'sim' || !T) return;
   const x = T.X(mod(th, 360)), y = T.Y(r.T[Math.round(mod(th, 360))]);
   T.cur.innerHTML = `<path d="M${x} ${T.T - 12}V${T.h - T.B}" stroke="var(--ink)"/><circle cx="${x}" cy="${y}" r="5" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/>`;
 }
 
 // ---- 3D assembly ----
-const PARTS = [['hous', 'Rotor housings', '6'], ['plate', 'Side plates', '8'], ['rotor', 'Rotors with seals', '6'], ['shaft', 'Eccentric shafts', '2'], ['sun', 'Phasing gears, fixed', '6'], ['plug', 'Spark plugs', '12'], ['port', 'Port stubs', '14'], ['pin', 'Bank pinions', '2'], ['idl', 'Idler gear', '1'], ['out', 'Output gear and shaft', '1'], ['case', 'Gear plate', '1'], ['bed', 'Bedplate', '1']];
+const PARTS = [['hous', 'Rotor housings', '6'], ['plate', 'Side plates', '8'], ['rotor', 'Rotors with seals', '6'], ['shaft', 'Eccentric shafts', '2'], ['sun', 'Phasing gears, fixed', '6'], ['plug', 'Spark plugs', '12'], ['port', 'Port stubs', '14'], ['pin', 'Bank pinions', '2'], ['idl', 'Idler gear', '1'], ['out', 'Output gear and shaft', '1'], ['case', 'Gear plate', '1'], ['bed', 'Bedplate', '1'], ['inm', 'Intake plenums', '2'], ['exm', 'Exhaust manifolds', '2']];
 $('parts').innerHTML = PARTS.map((q, i) => `<li data-p="${q[0]}"><b>${i + 1}</b><span>${q[1]}<small>Qty ${q[2]}</small></span><input type="checkbox" id="v-${q[0]}" checked aria-label="Show ${q[1].toLowerCase()}"></li>`).join('');
 let D3 = null, sel = null;
 function init3D() {
@@ -539,7 +850,7 @@ function init3D() {
   const M = (color, metalness, roughness, x = {}) => new THREE.MeshPhysicalMaterial({ color, metalness, roughness, ...x });
   const mat = {
     hous: M(0xc4046a, .55, .34, { clearcoat: .45, clearcoatRoughness: .3 }), housC: M(0xe0559a, .05, .7, { map: ht }), plate: M(0xb4b4ba, .88, .36), plateC: M(0xb9b8be, .05, .7, { map: ht }), rotor: M(0x5c5a62, .8, .4), seal: M(0xd9a441, .9, .3), dark: M(0x232126, .5, .6), shaft: M(0xe2e2e6, 1, .18), brass: M(0xd8ac3a, .9, .28),
-    sun: M(0xd8ac3a, .9, .3), idl: M(0xc4046a, .55, .34, { clearcoat: .45, clearcoatRoughness: .3 }), out: M(0xb9b9c0, .95, .28), case: M(0x9d9ba3, .85, .45), bed: M(0x35323a, .6, .5), white: M(0xf4f2ee, 0, .35), port: M(0x8f8d95, .9, .35)
+    sun: M(0xd8ac3a, .9, .3), idl: M(0xc4046a, .55, .34, { clearcoat: .45, clearcoatRoughness: .3 }), out: M(0xb9b9c0, .95, .28), case: M(0x9d9ba3, .85, .45), bed: M(0x35323a, .6, .5), white: M(0xf4f2ee, 0, .35), port: M(0x8f8d95, .9, .35), inm: M(0xa9a8b0, .85, .4), exL: M(0x8a7f78, .8, .45), exR: M(0x8a7f78, .8, .45), fire: new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false })
   };
   const edge = new THREE.LineBasicMaterial({ color: 0x1a171d, transparent: true, opacity: .42 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: .34 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
@@ -570,10 +881,10 @@ function init3D() {
   const cyl = (ra, l, m, part, seg = 40, rb = ra) => { const g = new THREE.CylinderGeometry(rb * U, ra * U, l * U, seg); g.rotateX(Math.PI / 2); return mesh(g, m, part); };   // along z, ra at the back
   const along = (o, t, d) => { const a = boreOff(r.g, t, d), b = boreOff(r.g, t, d + 1); o.position.set(a[0] * U, a[1] * U, o.position.z); o.rotation.set(0, 0, 0); o.lookAt; const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(b[0] - a[0], b[1] - a[1], 0).normalize()); o.quaternion.copy(q); return o; };
 
-  let root = null, layers, spin, rots, anchors, size, ord;
+  let sealM, flames, root = null, layers, spin, rots, anchors, size, ord;
   function build() {
     if (root) { scene.remove(root); root.traverse(o => o.geometry?.dispose()); }
-    root = new THREE.Group(); scene.add(root); layers = []; spin = {}; rots = []; anchors = {}; ord = 0;
+    root = new THREE.Group(); scene.add(root); layers = []; spin = {}; rots = []; anchors = {}; ord = 0; sealM = []; flames = [];
     const g = r.g, b = p.b, ti = 36, te = 28, H = 3 * b + 2 * ti + 2 * te, ph = phase(), cut = S.cut === 'cut', c0 = -20, c1 = 74, N = 200;
     const layer = (parent, k, z) => { const o = new THREE.Group(); o.userData = { k, z: z * U }; parent.add(o); layers.push(o); return o; };
     const tag = (part, parent, x, y, z) => { if (anchors[part]) return; const o = new THREE.Object3D(); o.position.set(x * U, y * U, z * U); parent.add(o); anchors[part] = o; };
@@ -610,7 +921,7 @@ function init3D() {
         const sg = mesh(sun, mat.sun, 'sun', 1); L.add(sg); if (s < 0 && i === 0) tag('sun', L, 2 * p.e * .8, 2 * p.e * .4, w + 1.6);
         const R3 = new THREE.Group(); L.add(R3); R3.userData.i = i0 + i;
         R3.add(mesh(rb, mat.rotor, 'rotor'), mesh(rf, mat.rotor, 'rotor', 1), mesh(rg, mat.shaft, 'rotor'), mesh(brg, mat.seal, 'rotor'));
-        for (let k = 0; k < 3; k++) { const q = new THREE.Group(); q.rotation.z = k * TAU / 3; const a = mesh(apex, mat.seal, 'rotor'); a.position.x = (g.R - 4) * U; const c = cyl(5, 1.2, mat.seal, 'rotor', 24); c.position.set((g.R - 11) * U, 0, w * U); q.add(a, c, mesh(seal, mat.seal, 'rotor'), mesh(pit, mat.dark, 'rotor')); R3.add(q); }
+        for (let k = 0; k < 3; k++) { const q = new THREE.Group(); q.rotation.z = k * TAU / 3; const a = mesh(apex, mat.seal, 'rotor'); sealM[(i0 + i) * 3 + k] = a; a.position.x = (g.R - 4) * U; const c = cyl(5, 1.2, mat.seal, 'rotor', 24); c.position.set((g.R - 11) * U, 0, w * U); q.add(a, c, mesh(seal, mat.seal, 'rotor'), mesh(pit, mat.dark, 'rotor')); R3.add(q); }
         R3.children.forEach(o => o.traverse(q => q.userData.i = i0 + i));
         if (s < 0 && i === 0) tag('rotor', L, g.R * .55, g.R * .3, w);
         rots.push(R3);
@@ -632,14 +943,37 @@ function init3D() {
     const zg = -H / 2 - 42, gear = (k, N2, m, part, hub) => { const L = lay(8, zg), sp = new THREE.Group(); sp.position.set(G[k][0] * U, G[k][1] * U, 0); L.add(sp); const rp = N2 * 2, hs = k === 'I' ? [] : [...Array(6).keys()].map(i => circ(rp * .15, 24).map(v => [v[0] + rp * .62 * Math.cos(i * TAU / 6), v[1] + rp * .62 * Math.sin(i * TAU / 6)])); sp.add(mesh(prism(gearPts(N2, 4), [...hs, circ(hub - 1, 40)], -16, 16), m, part, 1)); sp.add(cyl(hub, 40, mat.shaft, part)); spin[k] = sp; tag(part, L, G[k][0] + (k === 'R' ? rp * .6 : -rp * .55), G[k][1] - rp * .5, -16); return sp; };
     gear('R', p.zb, mat.brass, 'pin', 1.43 * p.e); gear('L', p.zb, mat.brass, 'pin', 1.43 * p.e); gear('I', p.zi, mat.idl, 'idl', 14);
     const o = gear('O', p.zo, mat.out, 'out', 26), os = cyl(24, 90, mat.shaft, 'out', 48), of = cyl(46, 12, mat.dark, 'out', 48); os.position.z = -50 * U; of.position.z = -98 * U; o.add(os, of); for (let i = 0; i < 8; i++) { const h = cyl(4.5, 5, mat.shaft, 'out', 6); h.position.set(36 * Math.cos(i * TAU / 8) * U, 36 * Math.sin(i * TAU / 8) * U, -106 * U); o.add(h); }
-    size = { w: p.D + 2 * r.hw + 120, h: 2 * r.hh + 60, d: H + 180, H, yb };
+    // Plumbing: a plenum and a manifold down the outside of each bank
+    const tube = (pts, rad, m, part) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(v => new THREE.Vector3(v[0] * U, v[1] * U, v[2] * U))), 36, rad * U, 18), m, part);
+    for (const s of [-1, 1]) {
+      const at3 = (t, d) => { const [u, v] = boreOff(g, t * RAD, d); return [s * (p.D / 2 - v), u]; }, zr = [0, 1, 2].map(i => H / 2 - te - b / 2 - i * (b + ti)), zp = [H / 2 - te / 2, H / 2 - te - b - ti / 2, H / 2 - te - 2 * b - 1.5 * ti, -H / 2 + te / 2];
+      const In = lay(3, 0), Ex = lay(3, 0); In.userData = { still: true, z: 0, out: s }; Ex.userData = { still: true, z: 0, out: s };
+      const [px, py] = at3(322, 118), a1 = at3(322, 72); for (const z of zp) In.add(tube([[...a1, z], [(a1[0] + px) / 2, (a1[1] + py) / 2, z], [px, py, z]], 11, mat.inm, 'inm'));
+      const log = cyl(27, H + 6, mat.inm, 'inm', 40), tb = cyl(Math.max(24, Q.tb / 2 + 5), 34, mat.shaft, 'inm', 40), tf = cyl(Math.max(30, Q.tb / 2 + 14), 8, mat.dark, 'inm', 40), tm = cyl(Q.tb / 2, 1, mat.dark, 'inm', 40); log.position.set(px * U, py * U, 0); tb.position.set(px * U, py * U, (H / 2 + 20) * U); tf.position.set(px * U, py * U, (H / 2 + 6) * U); tm.position.set(px * U, py * U, (H / 2 + 37.5) * U); In.add(log, tb, tf, tm);
+      const e0 = at3(220.6, 70), e1 = at3(220.6, 112), ex = s < 0 ? mat.exL : mat.exR, cy = e1[1] + 4, cx2 = e1[0] + s * 8, zb2 = -H / 2 - 20;
+      for (const z of zr) Ex.add(tube([[...e0, z], [...e1, z], [cx2, cy, z - 46]], 18, ex, 'exm'));
+      const jn = mesh(new THREE.SphereGeometry(24 * U, 24, 16), ex, 'exm'); jn.position.set(cx2 * U, cy * U, (zr[0] - 46) * U); Ex.add(jn);
+      Ex.add(tube([[cx2, cy, zr[0] - 46], [cx2, cy, 0], [cx2, cy, zb2]], 24, ex, 'exm')); const fg = cyl(40, 12, mat.dark, 'exm', 6); fg.position.set(cx2 * U, cy * U, (zb2 - 4) * U); Ex.add(fg);
+      const er = Q.exh / 2 - 6, end = [cx2 + s * 92, cy + 26, zb2 - 60]; Ex.add(tube([[cx2, cy, zb2 - 8], [cx2 + s * 8, cy, zb2 - 44], [cx2 + s * 46, cy + 10, zb2 - 60], end], er, ex, 'exm'));
+      const fgeo = new THREE.ConeGeometry(er * .85 * U, 150 * U, 20, 1, true); fgeo.translate(0, 75 * U, 0); const fm = new THREE.Mesh(fgeo, mat.fire); fm.position.set(end[0] * U, end[1] * U, end[2] * U); fm.rotation.z = -s * 1.38; fm.visible = false; fm.raycast = () => { }; Ex.add(fm); flames.push(fm);
+      if (s > 0) { tag('exm', Ex, e1[0] + 12, e1[1] + 4, zr[1]); tag('inm', In, px + 18, py + 18, zr[1]); }
+    }
+    size = { w: p.D + 2 * r.hw + 390, h: 2 * r.hh + 70, d: H + 180, H, yb };
     floor.position.y = yb * U - .005; place(); show(); tick();
   }
-  function place() { const k = S.ex / 100; for (const l of layers) { const q = l.userData; l.position.z = q.still ? q.z : q.z + (q.shaft ? k * 9.2 : (3 - q.k) * k * 1.15 - (q.k > 6 ? k * .5 : 0)); if (q.still) l.position.y = -k * .9; } floor.position.y = size.yb * U - .005 - k * .9; }
+  function place() { const k = S.ex / 100; for (const l of layers) { const q = l.userData; l.position.z = q.still ? q.z : q.z + (q.shaft ? k * 9.2 : (3 - q.k) * k * 1.15 - (q.k > 6 ? k * .5 : 0)); if (q.out) l.position.x = q.out * k * 1.6; else if (q.still) l.position.y = -k * .9; } floor.position.y = size.yb * U - .005 - k * .9; }
   function show() { root.traverse(o => { if (o.isMesh && o.userData.part) o.visible = !S.hide.includes(o.userData.part); }); }
   function tick() {
     const c = Math.cos, s = Math.sin; for (const R3 of rots) { const a = r.alpha(R3.userData.i, th) * RAD; R3.position.set(p.e * c(a) * U, p.e * s(a) * U, 0); R3.rotation.z = a / 3; }
     spin[-1].rotation.z = spin[1].rotation.z = th * RAD; const g = gearAngles(th); for (const k in g) spin[k].rotation.z = g[k];
+  }
+  // What the running engine looks like: glowing pipes, broken seals, flames and shake
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, pop0 = [0, 0], till = [0, 0];
+  function fx(v, now) {
+    [mat.exL, mat.exR].forEach((m, b) => { const g = Math.max(0, Math.min(1, ((v ? v.tm[b] : 293) - 760) / 330)); m.emissive.setRGB(g * .95, g * g * .17, 0); m.color.setRGB(.25 - g * .2, .21 - g * .19, .19 - g * .18); m.envMapIntensity = 1 - g * .8; });
+    if (v?.broke) sealM.forEach((m, a) => m.visible = !v.broke[a] && !S.hide.includes('rotor'));
+    flames.forEach((f, b) => { if (v && v.pops[b] > pop0[b]) till[b] = now + 110; if (v) pop0[b] = v.pops[b]; f.visible = now < till[b] && !S.hide.includes('exm'); if (f.visible) f.scale.set(.7 + Math.random() * .6, .5 + Math.random() * .8, 1); });
+    const sh = v && !calm && v.rpm > 30 ? (.004 + .02 * Math.max(...v.miss)) * Math.max(.15, 1 - v.rpm / 5000) : 0; root.position.set((Math.random() - .5) * sh, (Math.random() - .5) * sh, 0);
   }
   const ctl = new THREE.OrbitControls(cam, gl.domElement); ctl.enableDamping = true; ctl.dampingFactor = .12; ctl.enableZoom = matchMedia('(pointer:coarse)').matches; ctl.enablePan = false; ctl.maxPolarAngle = 1.75; ctl.minDistance = 4; ctl.maxDistance = 40;
   let fly = null, need = true;
@@ -676,9 +1010,9 @@ function init3D() {
   const zoom = f => { fly = null; cam.position.sub(ctl.target).multiplyScalar(f).add(ctl.target); }; $('zin').onclick = () => zoom(.82); $('zout').onclick = () => zoom(1.22);
   const ro = new ResizeObserver(() => resize(true)); ro.observe(st);
   build(); resize(true); root.updateMatrixWorld(true); for (const q of PARTS) peek();
-  return { build: () => { const k = sel; glow(null); build(); glow(k); }, place, show, view, glow, tick, render(dt) { if (fly) { fly.t = Math.min(1, fly.t + dt / .6); const q = fly.t < .5 ? 2 * fly.t ** 2 : 1 - (2 - 2 * fly.t) ** 2 / 2; cam.position.lerpVectors(fly.a, fly.b, q); ctl.target.lerpVectors(fly.c, fly.d, q); if (fly.t === 1) fly = null; } ctl.update(); tick(); gl.render(scene, cam); peek(); leaders(); } };
+  return { build: () => { const k = sel; glow(null); build(); glow(k); }, place, show, view, glow, tick, fx, render(dt) { if (fly) { fly.t = Math.min(1, fly.t + dt / .6); const q = fly.t < .5 ? 2 * fly.t ** 2 : 1 - (2 - 2 * fly.t) ** 2 / 2; cam.position.lerpVectors(fly.a, fly.b, q); ctl.target.lerpVectors(fly.c, fly.d, q); if (fly.t === 1) fly = null; } ctl.update(); tick(); fx(S.mode === 'sim' ? lv : null, performance.now()); gl.render(scene, cam); peek(); leaders(); } };
 }
-const INFO = { hous: () => `Rotor housing, ${p.b} mm wide, two-lobed bore`, plate: () => 'Side plate. Carries the side seals, coolant and intake ports', rotor: i => i == null ? 'Rotor. Turns at a third of shaft speed' : `Rotor ${RN[i]}: ${[0, 1, 2].map(k => STROKES[strokeOf(chamber(i, k))].toLowerCase()).join(', ')}`, shaft: () => `Eccentric shaft, ${p.e} mm throw, three lobes at 120°`, sun: () => 'Fixed 34T gear. Walks the 51T rotor gear round it to time the rotor', plug: () => 'Leading and trailing spark plugs at the bore waist', port: () => 'Intake stubs above, exhaust stubs below, both outboard', pin: () => `Bank pinion, ${p.zb} teeth, module 4`, idl: () => `Idler, ${p.zi} teeth, ${f0(r.gear.idRpm)} rpm`, out: () => `Output gear, ${p.zo} teeth, ${f0(r.gear.outRpm)} rpm`, case: () => 'Gear plate. Ties both banks and the gear bearings together', bed: () => 'Bedplate. Ties the two banks together and holds the oil' };
+const INFO = { hous: () => `Rotor housing, ${p.b} mm wide, two-lobed bore`, plate: () => 'Side plate. Carries the side seals, coolant and intake ports', rotor: i => i == null ? 'Rotor. Turns at a third of shaft speed' : `Rotor ${RN[i]}: ${[0, 1, 2].map(k => STROKES[strokeOf(chamber(i, k))].toLowerCase()).join(', ')}`, shaft: () => `Eccentric shaft, ${p.e} mm throw, three lobes at 120°`, sun: () => 'Fixed 34T gear. Walks the 51T rotor gear round it to time the rotor', plug: () => 'Leading and trailing spark plugs at the bore waist', port: () => 'Intake stubs above, exhaust stubs below, both outboard', pin: () => `Bank pinion, ${p.zb} teeth, module 4`, idl: () => `Idler, ${p.zi} teeth, ${f0(r.gear.idRpm)} rpm`, out: () => `Output gear, ${p.zo} teeth, ${f0(r.gear.outRpm)} rpm`, case: () => 'Gear plate. Ties both banks and the gear bearings together', inm: () => 'Intake plenum with throttle body. Boost will arrive here one day', exm: () => 'Exhaust manifold. The flange before the tailpipe is where a turbo bolts on', bed: () => 'Bedplate. Ties the two banks together and holds the oil' };
 function pick(k, i) { sel = k; for (const l of $('parts').children) l.classList.toggle('on', l.dataset.p === k); D3?.glow(k); $('pick').textContent = k ? INFO[k](i) : ''; }
 $('parts').addEventListener('click', e => { const l = e.target.closest('li'); if (!l) return; if (e.target.type === 'checkbox') { S.hide = PARTS.map(q => q[0]).filter(k => !$('v-' + k).checked); D3?.show(); save(); } else pick(sel === l.dataset.p ? null : l.dataset.p); });
 
@@ -693,14 +1027,15 @@ $('balloons').onclick = () => { S.bal = !S.bal; $('balloons').setAttribute('aria
 $('play').onclick = () => setPlay(!playing); $('bk').onclick = () => { setPlay(false); go(th - 10); }; $('fw').onclick = () => { setPlay(false); go(th + 10); };
 $('ang').oninput = e => { setPlay(false); go(Math.min(1079.9, +e.target.value)); };
 const showSlow = () => { $('slow').value = S.slow; $('slowv').textContent = S.slow + ' rpm'; }; $('slow').oninput = e => { S.slow = +e.target.value; showSlow(); save(); };
-addEventListener('keydown', e => { if (/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)) return; if (e.key === ' ') { e.preventDefault(); setPlay(!playing); } else if (e.key === 'ArrowRight') { setPlay(false); go(th + 2); } else if (e.key === 'ArrowLeft') { setPlay(false); go(th - 2); } });
+addEventListener('keydown', e => { if (S.mode === 'sim' || /INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)) return; if (e.key === ' ') { e.preventDefault(); setPlay(!playing); } else if (e.key === 'ArrowRight') { setPlay(false); go(th + 2); } else if (e.key === 'ArrowLeft') { setPlay(false); go(th - 2); } });
 
 const seen = {}, io = new IntersectionObserver(es => es.forEach(e => seen[e.target.id] = e.isIntersecting)); for (const k of ['stage', 'sec', 'cP', 'cT', 'gears']) io.observe($(k));
 let last = 0, prev = null;
 function frame(t) {
-  const dt = Math.min(.05, (t - last) / 1000 || 0); last = t; if (playing) th += dt * S.slow * 6;
+  const dt = Math.min(.05, (t - last) / 1000 || 0); last = t; if (S.mode === 'sim') th = simAngle(dt); else if (playing) th += dt * S.slow * 6;
   if (dirty) { dirty = false; D3?.build(); }
   if (seen.stage) D3?.render(dt);
+  if (S.mode === 'sim') cockpit(t);
   if (th !== prev) { prev = th; if (seen.sec) tickSection(); if (seen.cP || seen.cT) tickCharts(); if (seen.gears) tickGears(); $('ang').value = mod(th, 1080); $('angv').textContent = Math.floor(mod(th, 1080)) + '°'; if (sel === 'rotor' && playing) $('pick').textContent = INFO.rotor(S.rot); }
   requestAnimationFrame(frame);
 }
@@ -708,10 +1043,158 @@ function start(d) {
   try { take(JSON.parse(localStorage.getItem('six-rotor-v1'))); } catch { }
   take(d); r = solve(p); showFields(); showRot(); showView(); showCut(); showSlow(); setPlay(playing);
   $('explode').value = S.ex; $('balloons').setAttribute('aria-pressed', S.bal); for (const k of S.hide) if ($('v-' + k)) $('v-' + k).checked = false;
-  statics();
+  bootSim(); setMode(location.hash === '#design' ? 'design' : location.hash ? 'sim' : S.mode, true);
   try { D3 = init3D(); } catch (e) { console.error(e); const w = $('wait') || $('stage').appendChild(Object.assign(document.createElement('div'), { id: 'wait' })); w.textContent = 'The 3D view needs WebGL and could not start here. Everything below still works.'; }
   const cr = new ResizeObserver(() => { drawCharts(); drawSection(); drawGears(); }); cr.observe($('cP')); requestAnimationFrame(frame);
 }
+
+// ==== Simulator view ====
+const RPRE = { easy: ['Relaxed', { damage: 0, warm: 30, flood: false, limiter: true, knockCtl: true, heatCut: true }], real: ['Real', { damage: 1, warm: 10, flood: true, limiter: true, knockCtl: true, heatCut: true }], raw: ['Brutal', { damage: 3, warm: 10, flood: true, limiter: false, knockCtl: false, heatCut: false }] };
+const TF = [
+  ['Fuel and spark', [['lam', 'Full-load mixture', 'λ', .7, 1.2, .01], ['lead', 'Spark, leading', '°', 0, 50, 1], ['split', 'Trailing plug later by', '°', 0, 25, 1], ['octane', 'Fuel octane', 'RON', 87, 112, 1], ['limit', 'Rev limit', 'rpm', 5000, 11000, 100]]],
+  ['Air and exhaust', [['tb', 'Throttle bore', 'mm', 40, 100, 1], ['plen', 'Plenum volume', 'L', 1, 10, .5], ['exh', 'Exhaust bore', 'mm', 45, 110, 1], ['mute', 'Silencer', '%', 0, 90, 5], ['amb', 'Air temperature', '°C', -15, 45, 1]]],
+  ['Engine', [['idle', 'Idle speed', 'rpm', 800, 2200, 50], ['inertia', 'Flywheel inertia', 'kg·m²', .2, 1.6, .05], ['cool', 'Radiator size', '%', 20, 150, 5]]]];
+const TS = { 1: 'Real', .1: '1/10', .01: '1/100', .002: '1/500' };
+let bus = null, host = null, scale = 1, thr = 0, revving = false, crankUntil = 0, ctx = null, gain = null, playAt = 0, lastRun = 0, slowT = 0, chartT = 0, flowOff = [0, 0];
+const tell = m => { if (bus) bus.postMessage(m); else host?.msg(m); };
+
+function hear(d) {
+  if (d.a && ctx && ctx.state === 'running' && S.snd) {
+    const n = d.a.length, bf = ctx.createBuffer(2, n, 48000); bf.copyToChannel(d.a, 0); bf.copyToChannel(d.b, 1);
+    if (playAt < ctx.currentTime + .01 || playAt > ctx.currentTime + .4) playAt = ctx.currentTime + .08;
+    const src = ctx.createBufferSource(); src.buffer = bf; src.connect(gain); src.start(playAt); playAt += n / 48000; tell({ lead: playAt - ctx.currentTime });
+  }
+  if (d.st) {
+    const o = lv; lv = d.st; if (o) for (const k of ['trace', 'seal', 'broke', 'bearing', 'warp', 'wet', 'compRes', 'log', 'node']) if (!(k in lv)) lv[k] = o[k];
+    if (lv.last && lv.last.n !== lastRun) { lastRun = lv.last.n; runs.unshift({ pts: lv.last.pts, lam: Q.lam, lead: Q.lead }); runs.length = Math.min(runs.length, 4); drawDyno(); save(); setThr(0); }
+  }
+}
+function bootSim() {
+  const init = { init: 1, p, q: Q, o: O, hold: S.hold };
+  try {
+    const src = [...document.scripts].find(x => x.id === 'engine').textContent + '\nconst H=simHost((m,t)=>postMessage(m,t||[]));onmessage=e=>H.msg(e.data);setInterval(()=>H.tick(performance.now()),8);';
+    const u = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); bus = new Worker(u); bus.onmessage = e => hear(e.data);
+    bus.onerror = () => { if (!host) { bus = null; host = simHost(hear); host.msg(init); } }; bus.postMessage(init);
+  } catch { bus = null; host = simHost(hear); host.msg(init); }
+  // static furniture
+  $('tf').innerHTML = TF.map(([h, fs]) => `<div><h3>${h}</h3>${fs.map(f => `<div class="f"><div><label for="t-${f[0]}">${f[1]}</label><input type="number" id="t-${f[0]}" min="${f[3]}" max="${f[4]}" step="${f[5]}"><span style="width:44px">${f[2]}</span></div><input type="range" id="u-${f[0]}" aria-label="${f[1]}" min="${f[3]}" max="${f[4]}" step="${f[5]}"></div>`).join('')}${h === 'Engine' ? `<div class="opt"><label for="t-cut">Limiter cuts</label><select id="t-cut"><option value="spark">Spark, bangs</option><option value="fuel">Fuel, clean</option></select></div><label class="tick" style="margin-top:6px"><input type="checkbox" id="t-over"> Cut fuel when coasting</label>` : ''}</div>`).join('');
+  drawTach(); drawPipes(); showTune(); showReal(); showLd(); showTs(); $('vol').value = S.vol; $('snd').setAttribute('aria-pressed', S.snd); $('holdr').value = S.hold; $('holdv').textContent = f0(S.hold) + ' rpm'; tnote();
+}
+
+// ---- Tuning and realism ----
+const flat = TF.flatMap(q => q[1]);
+const showTune = skip => { for (const f of flat) for (const a of ['t-', 'u-']) if (a + f[0] !== skip) $(a + f[0]).value = Q[f[0]]; $('t-cut').value = Q.cutType; $('t-over').checked = Q.overrun; };
+const setTune = (skip) => { showTune(skip); tell({ q: Q }); drawTach(); drawPipes(); save(); };
+$('tf').addEventListener('input', e => { const id = e.target.id, f = flat.find(q => q[0] === id.slice(2)); if (id === 't-cut') Q.cutType = e.target.value; else if (id === 't-over') Q.overrun = e.target.checked; else if (f) { const v = parseFloat(e.target.value); if (!(v >= f[3] && v <= f[4])) return; Q[f[0]] = v; if (f[0] === 'tb' || f[0] === 'exh') dirty = true; } setTune(id); });
+$('tf').addEventListener('change', () => showTune());
+$('stock').onclick = () => { Q = { ...TUNE }; dirty = true; setTune(); };
+const showRp = seg('rp', Object.fromEntries(Object.entries(RPRE).map(([k, v]) => [k, v[0]])), () => Object.keys(RPRE).find(k => Object.entries(RPRE[k][1]).every(([a, b]) => O[a] === b)), k => { O = { ...RPRE[k][1] }; showReal(); tell({ o: O }); });
+function showReal() { $('o-damage').value = O.damage; $('o-warm').value = O.warm; for (const k of ['limiter', 'knockCtl', 'heatCut', 'flood']) $('o-' + k).checked = O[k]; showRp(); }
+$('cell').addEventListener('change', e => { const k = e.target.id.slice(2); if (!e.target.id.startsWith('o-')) return; O[k] = e.target.type === 'checkbox' ? e.target.checked : +e.target.value; showReal(); tell({ o: O }); save(); });
+
+// ---- Driving it ----
+let ldMode = 'free';
+const showLd = seg('ld', { free: 'Free rev', hold: 'Hold speed' }, () => ldMode, k => { ldMode = k; tell({ mode: k }); });
+$('holdr').oninput = e => { S.hold = +e.target.value; $('holdv').textContent = f0(S.hold) + ' rpm'; tell({ hold: S.hold }); if (ldMode !== 'hold') { ldMode = 'hold'; showLd(); tell({ mode: 'hold' }); } save(); };
+const tnote = () => $('tnote').textContent = scale === 1 ? 'Spinning parts are drawn slowed down, like under a strobe.' : scale === .1 ? 'Everything runs ten times slower, sound included.' : 'Slow enough to watch single firings.';
+const showTs = seg('ts', TS, () => scale, k => { scale = +k; tell({ scale }); tnote(); });
+const pull = () => { if (!lv || lv.rpm < 700) { flash('Start the engine first'); return; } wake(); tell({ do: 'pull' }); }; $('pull').onclick = $('pull2').onclick = pull;
+$('clr').onclick = () => { runs = []; drawDyno(); save(); };
+$('warm').onclick = () => tell({ do: 'warm' }); $('cool').onclick = () => { tell({ ign: false, do: 'cool' }); setThr(0); };
+function setThr(v) { thr = v; $('thr').value = v; $('thrv').textContent = Math.round(v) + '%'; tell({ thr: v / 100 }); }
+$('thr').oninput = e => setThr(+e.target.value);
+const rev = on => { if (revving === on) return; revving = on; tell({ thr: on ? 1 : thr / 100 }); $('thrv').textContent = (on ? 100 : Math.round(thr)) + '%'; };
+$('rev').addEventListener('pointerdown', e => { e.preventDefault(); $('rev').setPointerCapture(e.pointerId); wake(); rev(true); }); for (const k of ['pointerup', 'pointercancel']) $('rev').addEventListener(k, () => rev(false));
+$('rev').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); rev(true); } }); $('rev').addEventListener('keyup', () => rev(false));
+const running = () => lv && lv.ign && lv.rpm > 420;
+function startStop() { wake(); if (lv?.comp) return; if (lv?.ign) { tell({ ign: false, crank: false }); crankUntil = 0; setThr(0); } else { if (lv?.seized) return flash('It is seized. Rebuild it first'); tell({ ign: true, crank: true }); crankUntil = performance.now() + 5000 / scale; } }
+$('go').onclick = startStop;
+function wake() { if (!S.snd) return; try { if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000, latencyHint: 'interactive' }); const cp = ctx.createDynamicsCompressor(); cp.threshold.value = -14; cp.ratio.value = 5; cp.attack.value = .004; gain = ctx.createGain(); gain.gain.value = 0; gain.connect(cp); cp.connect(ctx.destination); } ctx.resume(); gain.gain.setTargetAtTime((S.vol / 100) ** 1.6 * 5, ctx.currentTime, .05); tell({ snd: true }); } catch { } }
+$('snd').onclick = () => { S.snd = !S.snd; $('snd').setAttribute('aria-pressed', S.snd); if (S.snd) wake(); else { tell({ snd: false }); gain?.gain.setTargetAtTime(0, ctx.currentTime, .03); } save(); };
+$('vol').oninput = e => { S.vol = +e.target.value; if (gain) gain.gain.setTargetAtTime((S.vol / 100) ** 1.6 * 5, ctx.currentTime, .03); save(); };
+let flashT = 0, flashM = ''; const flash = (m, ms = 2600) => { flashM = m; flashT = performance.now() + ms; };
+addEventListener('keydown', e => { if (S.mode !== 'sim' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || /TEXTAREA|SELECT/.test(e.target.tagName) || e.target.type === 'number') return; const k = e.key.toLowerCase(); if (k === 's') startStop(); else if (k === 'w') { wake(); rev(true); } else if (k === 'p') pull(); });
+addEventListener('keyup', e => { if (e.key.toLowerCase() === 'w') rev(false); }); addEventListener('blur', () => rev(false));
+document.addEventListener('visibilitychange', () => sleepy()); const sleepy = () => { const z = document.hidden || S.mode !== 'sim'; tell({ sleep: z }); if (ctx) z ? ctx.suspend() : S.snd && ctx.resume(); };
+
+// ---- Which view ----
+const showMode = seg('mode', { sim: 'Simulator', design: 'Design' }, () => S.mode, k => { location.hash = k === 'design' ? 'design' : 'simulator'; });
+function setMode(k, first) {
+  S.mode = k; document.body.dataset.mode = k; showMode(); sleepy(); pick(null);
+  $('cyh').textContent = k === 'sim' ? 'Inside a chamber' : 'Cycle and torque'; $('cyp').textContent = k === 'sim' ? 'Live from the running engine. Each chamber takes 1080° of shaft rotation for its four strokes.' : 'Each chamber takes 1080° of shaft rotation for its four strokes. Drag on a chart to move the engine.';
+  statics(); if (k === 'sim') drawDyno(); if (!first) save();
+}
+addEventListener('hashchange', () => { const k = location.hash === '#design' ? 'design' : 'sim'; if (k !== S.mode) { setMode(k); scrollTo(0, 0); } });
+
+// ---- Gauges ----
+const TA = v => -120 + v / 11000 * 240, tp = (a, q) => [130 + q * Math.sin(a * RAD), 128 - q * Math.cos(a * RAD)];
+function drawTach() {
+  const arc = (a, b, q) => `M${tp(TA(a), q)}A${q} ${q} 0 ${TA(b) - TA(a) > 180 ? 1 : 0} 1 ${tp(TA(b), q)}`, red = O.limiter ? Q.limit : 9400; let s = `<path d="${arc(0, 11000, 112)}" fill="none" stroke="var(--rule)" stroke-width="10"/><path d="${arc(Math.min(10990, red), 11000, 112)}" fill="none" stroke="var(--bad)" stroke-width="10"/><path id="tarc" fill="none" stroke="var(--accbg)" stroke-width="10"/>`;
+  for (let v = 0; v <= 11000; v += 500) { const a = TA(v), big = v % 1000 === 0, [x, y] = tp(a, 104), [x2, y2] = tp(a, big ? 94 : 99); s += `<path d="M${x} ${y}L${x2} ${y2}" stroke="var(--ink)" stroke-width="${big ? 2 : 1}"/>`; if (big) { const [u, w] = tp(a, 81); s += `<text x="${u}" y="${w + 5}" font-size="15" text-anchor="middle">${v / 1000}</text>`; } }
+  $('tach').innerHTML = s + `<text x="130" y="96" font-size="13" text-anchor="middle" style="fill:var(--mute)">×1000 rpm</text><g id="need"><path d="M127 140L130 30L133 140z" fill="var(--accbg)"/></g><circle cx="130" cy="128" r="9" fill="var(--ink)"/><text id="trpm" x="130" y="186" font-size="34" text-anchor="middle" style="font-variant-numeric:tabular-nums">0</text><text id="tst" x="130" y="207" font-size="14" text-anchor="middle" style="fill:var(--mute)"></text>`;
+}
+const METS = [['Manifold vacuum', 0, 100, null, v => 101.3 - (v.map[0] + v.map[1]) / 2, v => f0(Math.max(0, 101.3 - (v.map[0] + v.map[1]) / 2)) + ' kPa'], ['Mixture', .6, 1.4, null, v => v.lam, v => running() ? 'λ ' + f2(v.lam) : '–'], ['Exhaust, left', 0, 1200, 1130, v => v.egt[0] - 273, v => f0(v.egt[0] - 273) + ' °C'], ['Exhaust, right', 0, 1200, 1130, v => v.egt[1] - 273, v => f0(v.egt[1] - 273) + ' °C'], ['Coolant', 0, 140, 112, v => v.Tw - 273, v => f0(v.Tw - 273) + ' °C'], ['Oil', 0, 170, 135, v => v.To - 273, v => f0(v.To - 273) + ' °C'], ['Oil pressure', 0, 7, null, v => v.oil, v => f1(v.oil) + ' bar'], ['Knock', 0, 12, 1.5, v => v.kn, v => v.kn > .3 ? f1(v.kn) + ' bar' : v.ret > .5 ? `${f1(v.ret)}° pulled` : 'None']];
+$('mets').innerHTML = METS.map(q => `<div class="m"><div><span>${q[0]}</span><span class="num"></span></div><i><u></u>${q[3] ? `<s style="left:${(q[3] - q[1]) / (q[2] - q[1]) * 100}%"></s>` : ''}</i></div>`).join('');
+$('big').innerHTML = '<div><dt>Output power</dt><dd class="num" id="bk2"></dd></div><div><dt>Output torque</dt><dd class="num" id="bt2"></dd></div>';
+
+function simAngle(dt) {                 // true angle when slow enough to follow, otherwise a strobe-style slowed spin
+  if (!lv) return th; const a = lv.rpm * scale; if (a < 70) return lv.th; const v = 14 + 44 * a / (a + 2600); return th + dt * v * 6;
+}
+function cockpit(t) {
+  if (host) host.tick(performance.now()); if (!lv) return; const v = lv, now = performance.now();
+  if (crankUntil) { if (v.rpm > 750 || now > crankUntil) { if (v.rpm <= 750) flash(v.wet > .5 ? 'Flooded. Hold W while it cranks to dry the plugs, then try again' : thr > 90 ? 'Full throttle cuts the fuel while cranking. Ease off' : v.broke?.some(x => x) ? 'Not enough compression to catch' : 'It did not catch', 4500); crankUntil = 0; tell({ crank: false }); if (v.rpm <= 750) tell({ ign: false }); } }
+  else if (v.ign && v.rpm < 60 && !v.crank && !v.comp) { tell({ ign: false }); flash(v.seized ? 'Engine seized' : 'Stalled'); setThr(0); }
+  const pw = v.load * .97 * v.rpm * TAU / 60 / 1000, tq = v.load * p.zo / p.zb * .97, a = Math.min(11000, v.rpm);
+  $('need').setAttribute('transform', `rotate(${TA(a).toFixed(1)} 130 128)`); const q = 112; $('tarc').setAttribute('d', `M${tp(TA(0), q)}A${q} ${q} 0 ${TA(a) + 120 > 180 ? 1 : 0} 1 ${tp(TA(a), q)}`);
+  if (t - slowT < 90) return; slowT = t;
+  $('trpm').textContent = f0(Math.round(v.rpm / 10) * 10); $('tst').textContent = v.stride > 1 ? 'reduced detail' : 'rpm';
+  $('bk2').innerHTML = `${f0(pw)}<small>kW</small>`; $('bt2').innerHTML = `${f0(tq)}<small>N·m</small>`;
+  METS.forEach((m, i) => { const el = $('mets').children[i], x = m[4](v), n = Math.max(0, Math.min(1, (x - m[1]) / (m[2] - m[1]))); el.querySelector('u').style.width = (i === 1 && !running() ? 0 : n * 100) + '%'; el.querySelector('.num').textContent = m[5](v); const hi = m[3] && x > m[3] || i === 6 && running() && v.oil < .8; el.classList.toggle('hi', !!hi); });
+  const st = $('status'), hurt = v.broke && v.broke.some(x => x); let msg = now < flashT ? flashM : v.seized ? 'Seized. It needs a rebuild' : v.comp ? 'Compression test: cranking without spark' : crankUntil ? 'Cranking' : v.hot ? 'Shut down: too hot' : v.mode === 'pull' ? `Power pull at ${f0(v.rpm)} rpm` : running() ? hurt ? 'Running rough, apex seal broken' : v.kn > 1.5 ? 'Knocking' : v.Tw < 323 ? 'Running, still cold' : 'Running' : v.rpm > 60 ? 'Spinning down' : 'Stopped. Press Start, or S';
+  st.textContent = msg; st.className = 'only-s' + (v.seized || v.hot || running() && (hurt || v.kn > 1.5) ? ' bad' : '');
+  $('go').textContent = v.ign ? 'Stop' : 'Start'; $('go').classList.toggle('stop', !!v.ign); $('pull').disabled = $('pull2').disabled = v.mode === 'pull';
+  if (v.mode === 'pull') { thr = 0; $('thrv').textContent = '100%'; $('thr').value = 100; } else if (+$('thr').value !== thr && document.activeElement !== $('thr')) { $('thr').value = thr; $('thrv').textContent = Math.round(thr) + '%'; }
+  if (t - chartT > 260) { chartT = t; if (seen.cP && v.trace) drawCharts(); if (v.mode === 'pull' && seen.cK) drawDyno(); if (seen.health || !hkey) drawHealth(); if (seen.pipes || !flowOff[1]) { livePipes(); if (v.node) flowOff[1] = 1; } }
+}
+
+// ---- Dyno charts ----
+function drawDyno() {
+  const now = lv?.mode === 'pull' && lv.pull ? lv.pull.pts : null, top = Math.max(9000, Q.limit), est = Array.from({ length: 15 }, (_, i) => { const n = 2000 + i * 500, z = solve({ ...p, rpm: n, map: 100, ve: 90 }); return [n, z.outTq, z.kW]; });
+  const all = [...runs.map(q => q.pts), now || []].filter(q => q.length > 1), mx = k => Math.max(...est.map(q => q[k]), ...all.flat().map(q => q[k])) * 1.12, cur = now && now.length > 1 ? now : runs[0]?.pts, old = now ? runs : runs.slice(1);
+  const near = (q, x) => q.reduce((a, b) => Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a);
+  for (const [id, k, u] of [['cK', 2, 'kW'], ['cN', 1, 'N·m']]) { const Y1 = mx(k); chart(id, { x: [2000, top], y: [0, Y1], yu: '', yt: nice(Y1), xt: [2000, 4000, 6000, 8000, 10000].filter(v => v <= top), right: 20, top: 16,
+    tip: x => { const a = []; if (cur) { const z = near(cur, x); a.push(`${f0(z[0])} rpm`, `${now ? 'This pull' : 'Latest'}: ${f0(z[k])} ${u}`); old.forEach((o, i) => a.push(`Earlier ${i + 1}: ${f0(near(o.pts, x)[k])} ${u}`)); } else { const z = near(est, x); a.push(`${f0(z[0])} rpm`, `Estimate: ${f0(z[k])} ${u}`); } return a.join('\n'); },
+    draw: ({ line, X, Y }) => line(est.map(q => [q[0], q[k]]), 'var(--mute)', 1.5, 'stroke-dasharray="3 5"') + old.map((o, i) => line(o.pts.map(q => [q[0], q[k]]), 'var(--mute)', 1.6, `opacity="${.9 - i * .25}"`)).join('') + (cur ? line(cur.map(q => [q[0], q[k]]), 'var(--accbg)', 3) + (z => `<circle cx="${X(z[0])}" cy="${Y(z[k])}" r="5" fill="var(--accbg)" stroke="var(--bg)" stroke-width="2"/>`)(now ? cur[cur.length - 1] : cur.reduce((a, b) => b[k] > a[k] ? b : a)) : '') }); }
+  const best = k => cur.reduce((a, b) => b[k] > a[k] ? b : a);
+  $('peak').innerHTML = cur ? [['Peak power at ' + f0(best(2)[0]) + ' rpm', f0(best(2)[2]), 'kW'], ['The same in horsepower', f0(best(2)[2] * 1.341), 'hp'], ['Peak torque at ' + f0(best(1)[0]) + ' rpm', f0(best(1)[1]), 'N·m']].map(q => `<div><dt>${q[0]}</dt><dd class="num">${q[1]}<small>${q[2]}</small></dd></div>`).join('') : '';
+  $('dcap').textContent = cur ? 'Pink is the latest pull, grey ones are earlier, and the dotted line is the design estimate. Rpm is at the engine shafts.' : 'No pulls yet. Start the engine and run one. The dotted line is what the design estimate expects.'; $('clr').style.display = runs.length ? '' : 'none';
+}
+
+// ---- Plumbing map ----
+function drawPipes() {
+  const box = (x, y, w, t, slot) => `<g><rect x="${x}" y="${y - 24}" width="${w}" height="48" rx="4" fill="var(--bg)" stroke="var(--${slot ? 'mute' : 'ink'})" stroke-width="1.5" ${slot ? 'stroke-dasharray="5 4"' : ''}/>${t.split('\n').map((q, i, a) => `<text x="${x + w / 2}" y="${y + 5 + (i - (a.length - 1) / 2) * 16}" font-size="14" text-anchor="middle" ${slot ? 'style="fill:var(--mute)"' : ''}>${q}</text>`).join('')}</g>`;
+  $('pipes').innerHTML = [0, 1].map(b => { const y = 64 + b * 122; return `<path class="cold" d="M64 ${y}H590" stroke="var(--s0)" stroke-width="10" fill="none"/><path class="hotp" d="M590 ${y}H1160" stroke="var(--s2)" stroke-width="10" fill="none"/><path class="fl" d="M64 ${y}H1160" stroke="var(--bg)" stroke-width="3" stroke-dasharray="10 16" fill="none"/>${box(4, y, 78, b ? 'Right\nair in' : 'Left\nair in')}${box(112, y, 104, 'Compressor\nslot', 1)}${box(236, y, 104, 'Intercooler\nslot', 1)}${box(360, y, 78, 'Throttle\n' + Q.tb + ' mm')}${box(458, y, 78, 'Plenum\n' + Q.plen + ' L')}${box(560, y, 110, b ? 'R1 R2 R3' : 'L1 L2 L3')}${box(700, y, 84, 'Manifold')}${box(806, y, 104, 'Turbine\nslot', 1)}${box(932, y, 92, 'Downpipe\n' + Q.exh + ' mm')}${box(1046, y, 84, 'Silencer')}${[[288, 0], [497, 1], [742, 2], [978, 3]].map(([x, k]) => `<text x="${x}" y="${y + 43}" font-size="14" text-anchor="middle" class="num" data-n="${b * 4 + k}"></text>`).join('')}<text x="615" y="${y + 43}" font-size="14" text-anchor="middle" class="num" data-f="${b}"></text>`; }).join('');
+  livePipes();
+}
+function livePipes() {
+  if (!lv?.node) return; for (const t of $('pipes').querySelectorAll('[data-n]')) { const [a, b] = lv.node[t.dataset.n]; t.textContent = `${f0(a)} kPa, ${f0(b)} °C`; } for (const t of $('pipes').querySelectorAll('[data-f]')) t.textContent = `${f0(lv.air / 2 * 1000)} g/s`;
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return; flowOff[0] -= Math.min(24, lv.air * 60); for (const q of $('pipes').querySelectorAll('.fl')) { q.style.transition = 'stroke-dashoffset .26s linear'; q.style.strokeDashoffset = flowOff[0]; }
+}
+
+// ---- Health ----
+let hkey = '';
+function drawHealth() {
+  const v = lv; if (!v?.seal) return; const key = JSON.stringify([v.seal.map(x => Math.round(x * 50)), v.broke, v.compRes, Math.round(v.bearing * 50), Math.round(v.warp * 50), v.log.length && v.log[0].t, S.rot]); if (key === hkey) return; hkey = key;
+  $('htab').tBodies[0].innerHTML = RN.map((n, i) => { const c = v.compRes?.slice(i * 3, i * 3 + 3); return `<tr class="${S.rot === i ? 'on' : ''}"><td>${n}</td><td><div class="sl" role="img" aria-label="${[0, 1, 2].map(k => v.broke[i * 3 + k] ? 'broken' : f0(v.seal[i * 3 + k] * 100) + '%').join(', ')}">${[0, 1, 2].map(k => { const a = i * 3 + k; return `<i class="${v.broke[a] ? 'x' : v.seal[a] < .6 ? 'w' : ''}"><u style="width:${v.broke[a] ? 0 : v.seal[a] * 100}%"></u></i>`; }).join('')}</div></td><td class="n">${c ? c.map(x => f1(Math.max(0, x))).join(' / ') : '–'}</td><td class="n"><button data-i="${i}">Rebuild</button></td></tr>`; }).join('');
+  const bk = v.broke.filter(x => x).length, lo = Math.min(...v.seal); $('hh').textContent = v.seized ? 'Engine health: seized' : bk ? `Engine health: ${bk} broken apex seal${bk > 1 ? 's' : ''}` : lo < .6 || v.bearing < .6 ? 'Engine health: wearing out' : 'Engine health: good';
+  $('hcap').textContent = `Bearings ${f0(v.bearing * 100)}%, housing warp ${f0(v.warp * 100)}%. A healthy face reads about 9 to 10 bar on a compression test.`;
+  const L = $('log'); L.textContent = ''; for (const q of v.log.length ? v.log.slice(0, 8) : [{ t: 0, txt: 'Nothing has gone wrong yet' }]) { const li = document.createElement('li'), a = document.createElement('time'), b = document.createElement('span'); a.textContent = `${q.t / 60 | 0}:${String(Math.floor(q.t % 60)).padStart(2, '0')}`; b.textContent = q.txt; if (q.bad) b.className = 'bad'; li.append(a, b); L.append(li); }
+}
+$('htab').addEventListener('click', e => { const i = e.target.dataset?.i; if (i != null) { if (lv?.rpm > 60) flash('Stop the engine before opening it up'); else tell({ do: 'rebuild', i: +i }); } });
+$('reb').onclick = () => { if (lv?.rpm > 60 && !lv.seized) flash('Stop the engine before opening it up'); else tell({ do: 'rebuild' }); };
+$('comp').onclick = () => { if (lv?.rpm > 60) flash('Stop the engine before testing'); else { wake(); tell({ do: 'comp' }); } };
+for (const k of ['pipes', 'health', 'cK']) io.observe($(k));
+const dyR = new ResizeObserver(() => { if (S.mode === 'sim') drawDyno(); }); dyR.observe($('cK'));
 window.claude?.hot?.snapshot?.(pack);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
 }</script>
