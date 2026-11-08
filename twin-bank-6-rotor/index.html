@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Twin-bank 6-rotor engine</title>
-<meta name="claude:search" content="Real-time rotary engine simulator. Start, rev and load a twin-bank six-rotor Wankel engine, fit twin turbos, switch between pump fuel and ethanol, run dyno pulls, tune boost and spark, and break or rebuild apex seals from knock, over-revving or heat. A second view is a design workbench with a 3D cutaway, chamber section, gear train and design checks. Tachometer and gauges sit beside a magenta 3D engine on a white test-cell page.">
+<meta name="claude:search" content="Real-time rotary engine simulator. Start, rev and load a twin-bank six-rotor Wankel engine, fit twin turbos with launch control and anti-lag, switch between pump fuel and ethanol, run dyno pulls, tune boost and spark, and break or rebuild apex seals from knock, over-revving or heat. A second view is a design workbench with a 3D cutaway, chamber section, gear train and design checks. Tachometer and gauges sit beside a magenta 3D engine on a white test-cell page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -87,6 +87,7 @@ header p{margin:6px 0 0;font-size:14px;color:var(--mute)}
     <div class="seg wide" id="ind" role="group" aria-label="Induction"></div>
     <select id="fuel" class="full" aria-label="Fuel"></select>
     <div class="f" id="qbf" style="margin-top:4px"><div><label for="qb">Boost target</label><output id="qbv" class="num"></output></div><input type="range" id="qb" min="0.2" max="2.5" step="0.05"></div>
+    <div class="opt" id="alw" style="margin-top:2px"><span>Anti-lag</span><div class="seg" id="als" role="group" aria-label="Anti-lag"></div></div>
     <h3>Dyno</h3>
     <div class="seg wide" id="ld" role="group" aria-label="Dyno load"></div>
     <div class="f"><div><label for="holdr">Hold at</label><output id="holdv" class="num"></output></div><input type="range" id="holdr" min="1500" max="9500" step="100"></div>
@@ -135,6 +136,17 @@ header p{margin:6px 0 0;font-size:14px;color:var(--mute)}
   <div class="top"><div><h2>Dyno pulls</h2><p class="mute" id="dcap"></p></div><div class="act"><button id="pull2">Run a power pull</button><button id="clr">Clear runs</button></div></div>
   <dl class="fig3" id="peak"></dl>
   <div class="pair"><div class="plot"><h3>Power at the output shaft</h3><p>kW</p><svg id="cK"></svg><div class="tip"></div></div><div class="plot"><h3>Torque at the output shaft</h3><p>N·m</p><svg id="cN"></svg><div class="tip"></div></div><div class="plot"><h3>Boost in the plenums</h3><p>bar above outside air</p><svg id="cB"></svg><div class="tip"></div></div><div><table id="rl"></table></div></div>
+</div></section>
+
+<style>
+#rt{width:100%;border-collapse:collapse;font-size:15px;margin-top:14px}#rt td.n,#rt th.n{white-space:normal}#af .f input[type=range]{height:28px}#cL{height:320px}.plot #cL{height:300px}
+</style>
+<section class="band only-s" id="resp"><div class="in">
+  <div class="top"><div><h2>Launch and lag</h2><p class="mute">How fast boost arrives when you let go, with anti-lag or without.</p></div><div class="act"><button id="tl">Test a launch</button><button id="tf2">Test a lift</button></div></div>
+  <div class="charts">
+    <div><div class="top" style="margin-bottom:6px"><h3 style="margin:0">Boost against time</h3><div class="seg" id="tk" role="group" aria-label="Which test"></div></div><div class="plot"><svg id="cL"></svg><div class="tip"></div></div><p class="mute" id="rh" style="font-size:15px;margin:8px 0 0"></p><table id="rt"></table></div>
+    <div><h3>Launch and anti-lag setup</h3><div id="af"></div><p class="mute" style="font-size:15px;margin-top:10px" id="afn">Anti-lag needs turbos. The launch limiter works either way.</p><p class="mute" style="font-size:15px;margin-top:10px">Launch cuts sparks to hold the rpm at full throttle. Anti-lag lights the charge so late that it is still burning in the manifold, which keeps the turbine spinning. Every bang wears the turbos.</p></div>
+  </div>
 </div></section>
 
 <style>
@@ -234,6 +246,7 @@ details{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px}summar
     <li>The sound is the exhaust flow of each bank sent down a pipe, plus gear whine, starter and knock. It is not a recording.</li>
     <li>Each turbo has a real shaft with inertia. The turbine takes its power out of the exhaust, the compressor heats the air it squeezes, and too little flow makes it surge. Over about 560 m/s at the wheel tip it wears out, then breaks.</li>
     <li>Ethanol needs about half as much fuel again as petrol, cools the charge and resists knock. It also starts badly in the cold.</li>
+    <li>Anti-lag is not a scripted boost. It skips sparks, fires very late and lets air past the throttle, and the leftover fuel burns in the hot manifold. It works for five seconds at a time and pauses if the exhaust gets too hot, unless overheat shutdown is off.</li>
     <li>Knock depends on squeeze, heat, spark and octane. It chips apex seals, a chipped seal leaks, and a broken one kills two faces of the rotor.</li>
     <li>Pressure waves in the runners, side seals and oil burning are not modelled yet.</li>
     <li>It is tuned to believable rotary figures, not to dyno data from a real engine. Treat the numbers as estimates.</li>
@@ -263,7 +276,7 @@ details{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px}summar
 <style>
 #dock{position:sticky;bottom:0;z-index:5;background:light-dark(#17141a,#2b2832);color:#fff;display:flex;gap:8px 16px;align-items:center;padding:9px max(2.4vw,16px) calc(9px + env(safe-area-inset-bottom,0px));flex-wrap:wrap}
 #dock button{background:transparent;border-color:#ffffff70;color:#fff;min-height:44px}#dock #go{background:#c2126f;border-color:#c2126f;min-width:104px;font-size:16px;font-weight:700}#dock #go.stop{background:transparent;border-color:#fff}
-#dock #rev{touch-action:none;user-select:none;-webkit-user-select:none}#dock #rev:active{background:#c2126f;border-color:#c2126f}#dock button[aria-pressed=true]{background:#fff;color:#17141a;border-color:#fff}
+#dock #rev,#dock #lau{touch-action:none;user-select:none;-webkit-user-select:none}#dock #rev:active,#dock #lau:active{background:#c2126f;border-color:#c2126f}#dock button[aria-pressed=true]{background:#fff;color:#17141a;border-color:#fff}
 #dock .a{flex:1 1 220px;display:flex;align-items:center;gap:12px;font-size:15px}#dock .a input{height:36px}#dock output{min-width:4.4ch;text-align:right}#vol{width:84px!important}
 #dock .a label{flex:none}#dock kbd{font:inherit;font-size:13px;opacity:.75}
 @media(max-width:760px){#dock kbd,#vol{display:none}#dock .a{order:5;flex-basis:100%}#dock #go{flex:1}}
@@ -271,6 +284,7 @@ details{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px}summar
 <div id="dock" class="only-s" role="group" aria-label="Engine controls">
   <button id="go">Start</button>
   <button id="rev">Rev <kbd>hold W</kbd></button>
+  <button id="lau">Launch <kbd>hold L</kbd></button>
   <div class="a"><label for="thr">Throttle</label><input type="range" id="thr" min="0" max="100" value="0"><output id="thrv" class="num">0%</output></div>
   <button id="snd" aria-pressed="true">Sound</button><input type="range" id="vol" min="0" max="100" aria-label="Volume">
 </div>
@@ -405,9 +419,9 @@ const FUELS = {
 };
 
 // An induction system sits between the outside air and the throttle, and between the manifold and the downpipe.
-// Each one offers inlet(bank, dt), outlet(bank, dt), slow(h), sound(dt), reset(), info(bank).
+// Each one offers inlet(bank, dt), outlet(bank, dt), slow(h), sound(bank, dt), bang(bank), reset(), repair(), info(bank).
 const INDUCTION = {
-  na: { name: 'Naturally aspirated', charge: 2.5e-3, make: g => ({ inlet: b => g.xfer(g.AMB, g.nb(b, 0), .0052), outlet: b => g.xfer(g.nb(b, 2), g.nb(b, 3), g.pipe()), slow() { }, sound: () => 0, reset() { }, repair() { }, info: () => null }) },
+  na: { name: 'Naturally aspirated', charge: 2.5e-3, make: g => ({ inlet: b => g.xfer(g.AMB, g.nb(b, 0), .0052), outlet: b => g.xfer(g.nb(b, 2), g.nb(b, 3), g.pipe()), slow() { }, sound: () => 0, reset() { }, repair() { }, bang() { }, info: () => null }) },
   turbo: { name: 'Twin turbo', charge: 7e-3, make: makeTurbo }
 };
 
@@ -438,10 +452,11 @@ function makeTurbo(g) {
       const er = (P[nb(b, 0)] - P[AMB]) / 1e5 - q.boost; a.gi = Math.min(1, Math.max(0, a.gi + er * dt * 5)); a.gate += (Math.min(1, Math.max(0, a.gi + er * 3)) - a.gate) * Math.min(1, dt * 18); xfer(i, o, .0013 * a.gate + (a.dead ? .001 : 0));
     },
     slow(h) {
-      const dmg = g.o().damage; for (const b of [0, 1]) { const a = t[b]; a.sur = a.sur * Math.exp(-h * 3) + (a.sv < -.004 && a.tip > 170 ? h * 3 : 0); if (!dmg || a.dead) continue; const ov = Math.max(0, a.tip - 560) / 40, was = a.ok; a.ok = Math.max(0, a.ok - dmg * h * a.soft * (Math.min(.1, ov * ov * .02) + Math.max(0, T[nb(b, 2)] - 1480) / 100 * .01 + a.sur * .004)); if (was >= .5 && a.ok < .5) say(`${NAME[b]} turbo bearings are worn. ${ov ? 'It is spinning too fast' : 'Surge and heat did that'}`, 1); if (a.ok <= 0) { a.dead = true; a.w = 0; say(`${NAME[b]} turbo let go`, 1); } }
+      const dmg = g.o().damage; for (const b of [0, 1]) { const a = t[b]; a.sur = a.sur * Math.exp(-h * 3) + (a.sv < -.004 && a.tip > 170 ? h * 3 : 0); if (!dmg || a.dead) continue; const ov = Math.max(0, a.tip - 560) / 40, was = a.ok; a.ok = Math.max(0, a.ok - dmg * h * a.soft * (Math.min(.1, ov * ov * .02) + Math.max(0, T[nb(b, 2)] - 1480) / 100 * .01 + a.sur * .004)); if (was >= .5 && a.ok < .5) say(`${NAME[b]} turbo bearings are worn. ${ov ? 'It is spinning too fast' : 'Heat, bangs or surge did that'}`, 1); if (a.ok <= 0) { a.dead = true; a.w = 0; say(`${NAME[b]} turbo let go`, 1); } }
     },
     sound(b, dt) { const a = t[b]; a.ph = (a.ph + a.w * dt) % (TAU * 2); a.ml += (a.m - a.ml) * dt * 60; const lo = Math.min(1, Math.abs(a.m) / .5) * Math.min(1, a.tip / 330); return Math.sin(a.ph) * .014 * lo + Math.sin(a.ph / 2 * 3) * .004 * lo + (g.rand() - .5) * (a.bf * 1.5 + lo * .012) + (a.m - a.ml) * .12; },
     reset() { for (const a of t) Object.assign(a, { w: 0, m: 0, gate: 0, gi: 0, core: T[AMB], bov: 0 }); },
+    bang(b) { const a = t[b], d = g.o().damage; if (d && !a.dead) a.ok = Math.max(0, a.ok - d * a.soft * .00014); },   // every bang in the manifold hammers the turbine wheel
     repair() { for (const a of t) { a.ok = 1; a.dead = false; } },
     info: b => ({ rpm: t[b].w * 60 / TAU, tip: t[b].tip, gate: t[b].gate, bov: t[b].bov, hot: t[b].tout - 273, cool: t[b].tin - 273, ok: t[b].ok, dead: t[b].dead, surge: t[b].sur })
   };
@@ -452,7 +467,7 @@ function makeTurbo(g) {
 // 18 working chambers plus the plumbing volumes, stepped 24,000 times a second.
 // Every cell holds air, fuel and burned gas with one temperature; cells trade mass through openings.
 // The exhaust flow doubles as the sound. Runs in a worker; also runs in Node for tests.
-const TUNE = { ind: 'turbo', fuel: 'p98', boost: .6, wheel: 84, ar: 1, ic: 60, bov: true, inj: 2000, lam: .87, lamB: .8, lead: 28, pull: 9, split: 12, limit: 9000, cutType: 'spark', overrun: true, idle: 1100, inertia: .5, amb: 20, tb: 75, plen: 4, exh: 80, mute: 35, cool: 100 };
+const TUNE = { ind: 'turbo', fuel: 'p98', boost: .6, wheel: 84, ar: 1, ic: 60, bov: true, inj: 2000, lam: .87, lamB: .8, lead: 28, pull: 9, lrpm: 5500, als: false, alsAir: 45, alsLate: 38, alsFuel: 8, split: 12, limit: 9000, cutType: 'spark', overrun: true, idle: 1100, inertia: .5, amb: 20, tb: 75, plen: 4, exh: 80, mute: 35, cool: 100 };
 const REAL = { damage: 1, warm: 10, flood: true, limiter: true, knockCtl: true, heatCut: true, boostCut: true };
 const SR = 24000;
 
@@ -469,7 +484,7 @@ function makeSim(p, tune, real) {
     th: 40, w: 0, ign: false, crank: false, thr: 0, thrA: 0, mode: 'free', hold: 4000, load: 0, li: 0, iac: .3,
     seal: new Float64Array(18).fill(1), broke: new Uint8Array(18), bearing: 1, gears: 1, warp: 0, seized: false, wet: new Float64Array(6), pud: new Float64Array(6), vap: new Float64Array(6),
     Tw: 293, To: 293, Tr: 293, Tm: [293, 293], t: 0, retard: 0, cutF: 0, hot: false,
-    map: [101, 101], egt: [293, 293], lamS: 1, tq: 0, knock: 0, duty: 0, peak: 0, kn6: new Float64Array(6), miss: new Float64Array(6), airFlow: 0, fuelFlow: 0, blow: [0, 0], pops: [0, 0], log: [], trace: new Float32Array(6 * 361).fill(1), comp: null, pull: null, runs: 0, fires: 0
+    map: [101, 101], egt: [293, 293], lamS: 1, tq: 0, knock: 0, duty: 0, peak: 0, kn6: new Float64Array(6), miss: new Float64Array(6), airFlow: 0, fuelFlow: 0, blow: [0, 0], pops: [0, 0], log: [], trace: new Float32Array(6 * 361).fill(1), comp: null, pull: null, launch: false, als: false, alsT: 0, alsHot: false, tst: null, tests: 0, runs: 0, fires: 0
   };
   const fired = new Uint8Array(18), burn0 = F(), dur = F(), xb = F(), fuel0 = F(), kI = F(), pI = F(), tI = F(), kDone = new Uint8Array(18), pkC = F();
   const rand = Math.random, say = (txt, bad) => { s.log.unshift({ t: s.t, txt, bad: !!bad }); s.log.length = Math.min(s.log.length, 30); };
@@ -510,22 +525,28 @@ function makeSim(p, tune, real) {
     return g.m2 * (2.6 - q.mute / 62);
   }
 
-  const wrap = a => a >= 2160 ? a - 2160 : a >= 1080 ? a - 1080 : a; let offs = [0, 1, 2, 3, 4, 5].map(n => mod(r.off(n) - 90, 1080)), stepN = 0, idleT = 0, slowN = 0, missRoll = 0, trq = 0, sumT = 0, sumN = 0, fAir = 0, fFuel = 0, qWall = 0, qRot = 0, exH = [0, 0], exM = [0, 0], kPk = 0, cutNow = false, cutB = false, pMx = 0, bank = new Float64Array(6).fill(1e-4), asked = 0, full = 0;
+  const wrap = a => a >= 2160 ? a - 2160 : a >= 1080 ? a - 1080 : a; let offs = [0, 1, 2, 3, 4, 5].map(n => mod(r.off(n) - 90, 1080)), stepN = 0, idleT = 0, slowN = 0, missRoll = 0, trq = 0, sumT = 0, sumN = 0, fAir = 0, fFuel = 0, qWall = 0, qRot = 0, exH = [0, 0], exM = [0, 0], kPk = 0, cutNow = false, cutB = false, alsR = 0, exF = 293, pMx = 0, bank = new Float64Array(6).fill(1e-4), asked = 0, full = 0;
   function one(scale) {
     dt = scale / SR; s.t += dt;
     const rpm = s.w * 60 / TAU, dth = s.w * dt / RAD, load = Math.min(1.2, s.map[0] / 100), cold = Math.min(1, Math.max(0, (343 - s.Tw) / 55));
     // ECU
     const ecu = s.ign && !s.seized && !s.hot, cranking = rpm < 420, clearFlood = cranking && s.thr > .9;
-    const bst = Math.max(0, (s.map[0] + s.map[1]) / 200 - 1.02), lamT = cranking ? .75 : (load > .75 ? q.lam + (q.lamB - q.lam) * Math.min(1, bst / .5) : load < .55 ? .97 : .97 + (q.lam - .97) * (load - .55) / .2) * (1 - .17 * cold);
-    const adv = q.lead * (.3 + .7 * Math.min(1, rpm / 4500)) + 13 * Math.max(0, .85 - load) * Math.min(1, Math.max(0, (rpm - 1300) / 1500)) - s.retard - q.pull * bst + (rpm > 420 && rpm < 2000 && s.thr < .02 ? Math.min(12, Math.max(-14, (q.idle * (1 + .35 * cold) - rpm) * .045)) : 0);   // spark steadies the idle faster than air can
-    if (o.limiter) { if (rpm > q.limit) cutNow = true; else if (rpm < q.limit - 130) cutNow = false; } else cutNow = false;
+    const bst = Math.max(0, (s.map[0] + s.map[1]) / 200 - 1.02), eThr = s.launch ? 1 : s.thr;
+    // Anti-lag: only with a turbo, off the throttle or on the launch limiter, and not for ever
+    s.alsT = s.thr > .3 || s.launch ? 0 : s.alsT + dt; exF += (Math.max(T[nb(0, EX)], T[nb(1, EX)]) - exF) * dt * 2.5; const tEx = exF; if (tEx > 1500) s.alsHot = o.heatCut; else if (tEx < 1380) s.alsHot = false;
+    const als = s.als = q.als && q.ind !== 'na' && ecu && rpm > 2300 && !s.alsHot && (s.launch || (s.thr < .1 && s.alsT < 5)), lift = als && !s.launch;
+    // Off the throttle the engine must still slow down: hold it to a falling speed line by skipping sparks and lighting later
+    if (s.thr >= .1 || s.launch) alsR = rpm; else alsR -= 700 * dt; const ae = lift ? Math.min(1, Math.max(0, (rpm - alsR) / 250)) : s.launch ? Math.min(1, Math.max(0, (rpm - q.lrpm + 300) / 300)) : 0;
+    const lamT = cranking ? .75 : (load > .75 ? q.lam + (q.lamB - q.lam) * Math.min(1, bst / .5) : load < .55 ? .97 : .97 + (q.lam - .97) * (load - .55) / .2) * (1 - .17 * cold) * (als ? 1 - q.alsFuel / 100 : 1);
+    const adv = als ? -q.alsLate - (lift ? 14 : 24) * ae : q.lead * (.3 + .7 * Math.min(1, rpm / 4500)) + 13 * Math.max(0, .85 - load) * Math.min(1, Math.max(0, (rpm - 1300) / 1500)) - s.retard - q.pull * bst + (rpm > 420 && rpm < 2000 && s.thr < .02 ? Math.min(12, Math.max(-14, (q.idle * (1 + .35 * cold) - rpm) * .045)) : 0);   // spark steadies the idle faster than air can
+    const lim = s.launch ? Math.min(q.lrpm, q.limit) : q.limit; if (o.limiter || s.launch) { if (rpm > lim) cutNow = true; else if (rpm < lim - (s.launch ? 60 : 130)) cutNow = false; } else cutNow = false;
     if (o.boostCut && q.ind !== 'na') { const m = Math.max(s.map[0], s.map[1]) / 100 - 1.01; if (m > q.boost + .4) { if (!cutB) say('Overboost: fuel cut', 1); cutB = true; } else if (m < q.boost + .1) cutB = false; } else cutB = false;
-    const over = q.overrun && s.thr < .02 && rpm > 2100, fuelOn = ecu && rpm > 40 && !clearFlood && !over && !cutB && !(cutNow && q.cutType === 'fuel') && s.comp === null, sparkOn = ecu && !(cutNow && q.cutType === 'spark') && s.comp === null;
+    const over = q.overrun && !als && eThr < .02 && rpm > 2100, fuelOn = ecu && rpm > 40 && !clearFlood && !over && !cutB && !(cutNow && q.cutType === 'fuel' && !s.launch) && s.comp === null, sparkOn = ecu && !(cutNow && (q.cutType === 'spark' || s.launch)) && s.comp === null;
     // throttle plates and idle air valve
-    s.thrA += ((s.comp ? 1 : s.thr) - s.thrA) * Math.min(1, dt * 28);
+    s.thrA += ((s.comp ? 1 : eThr) - s.thrA) * Math.min(1, dt * 28);
     const tgt = q.idle * (1 + .35 * cold); if (ecu && s.thr < .02 && rpm < 2200) { idleT += (tgt - rpm) * dt * .0003; idleT = Math.min(.9, Math.max(-.06, idleT)); }
     const iac = ecu ? Math.min(1, Math.max(.02, .14 + idleT + (tgt - rpm) * .00018 * (rpm < 2200) + .22 * cold + (cranking ? .35 : 0))) : .02;
-    const Ab = Math.PI / 4 * (q.tb / 1000) ** 2 * .82, At = Ab * (1 - Math.cos((3 + 84 * s.thrA) * RAD)) + iac * 2.6e-4;
+    const Ab = Math.PI / 4 * (q.tb / 1000) ** 2 * .82, At = Ab * (1 - Math.cos((3 + 84 * s.thrA) * RAD)) + iac * 2.6e-4 + (lift ? q.alsAir / 100 * 1.5e-3 : 0);
 
     for (let i = 0; i < NC; i++) if (i !== AMB) { const m = ma[i] + mf[i] + mb[i]; T[i] = tOf(U[i] / m); P[i] = m * Rg * T[i] / V[i]; }
 
@@ -549,12 +570,12 @@ function makeSim(p, tune, real) {
         const Ae = c > 195 && c < 588 ? lobe(c, PORT.eo, PORT.ec, 55, 55) * 1.15e-3 : 0;
         if (Ae) { const d = xfer(i, ex, Ae); fl[b] += d / dt; if (d > 0) { const w = d * 1050 * .13 * (T[i] - 600); if (w > 0) { U[ex] -= w; qWall += w * .4; } exH[b] += d * (T[i] - .13 * Math.max(0, T[i] - 600)); exM[b] += d; } }
         // spark
-        if (!fired[i] && rel > -adv && rel < 60) {
+        if (!fired[i] && rel > -adv && rel < 90) {
           fired[i] = 1; xb[i] = 0; fuel0[i] = 0; kDone[i] = 0; kI[i] = 0;
           const m = ma[i] + mf[i] + mb[i], lam = ma[i] / (fu.afr * Math.max(1e-9, mf[i])), res = mb[i] / m;
           const pMiss = lam < fu.rich || lam > fu.lean || res > .46 ? 1 : Math.max(0, (res - .3) * 1.5, (lam - fu.lean + .2) * 3, (fu.rich + .1 - lam) * 5, (s.wet[n] - .55) * 2.4);
           if (lam < .5 && o.flood) s.wet[n] = Math.min(1, s.wet[n] + .05);
-          if (sparkOn && rand() >= pMiss) {
+          if (sparkOn && !(lift && rand() < .2 + .85 * ae) && rand() >= pMiss) {
             const kr = rpm / 1000, dl = lam - .88; fuel0[i] = Math.min(mf[i], ma[i] / fu.afr);
             dur[i] = (60 + 5.8 * kr) / fu.speed * (1 + 1.5 * Math.max(0, res - .06)) * (1 + 3 * dl * dl) * (1 + .007 * (q.split - 12)) * (.95 + rand() * .1); burn0[i] = rel + 5 + .5 * kr; pI[i] = P[i]; tI[i] = T[i]; s.fires++;
             s.miss[n] *= .9; s.wet[n] *= .8; if (n === 0) s.lamS += (lam - s.lamS) * .2;
@@ -579,7 +600,7 @@ function makeSim(p, tune, real) {
     for (const b of [0, 1]) {
       const pl = nb(b, PL), ex = nb(b, EX), dp = nb(b, DP); ind.inlet(b, dt); xfer(nb(b, CH), pl, At); ind.outlet(b, dt); xfer(dp, AMB, Math.PI / 4 * (q.exh / 1000) ** 2 * (.98 - q.mute / 260));
       // unburned fuel lighting off in a hot exhaust
-      if (mf[ex] > 2.2e-5 && ma[ex] > fu.afr * mf[ex] * .25 && T[ex] > 720 && s.blow[b] <= 0 && rand() < dt * 55) { s.blow[b] = 1; s.pops[b]++; }
+      if (mf[ex] > 2.2e-5 && ma[ex] > fu.afr * mf[ex] * .25 && (T[ex] > 720 || s.als && s.Tm[b] > 630) && s.blow[b] <= 0 && rand() < dt * (s.als ? 160 : 55)) { s.blow[b] = 1; s.pops[b]++; ind.bang(b); }
       if (s.blow[b] > 0) { const df = Math.min(mf[ex], ma[ex] / fu.afr) * Math.min(1, dt * 900); mf[ex] -= df; ma[ex] -= df * fu.afr; mb[ex] += df * (fu.afr + 1); U[ex] += df * fu.lhv * .8; s.blow[b] -= dt * 160; }
       const h1 = 9 * (T[ex] - s.Tm[b]) * dt, h2 = 6 * (T[dp] - (s.Tm[b] * .7 + tA * .3)) * dt; U[ex] -= h1; U[dp] -= h2; s.Tm[b] += (h1 - (3.2 * (s.Tm[b] - tA) + 1.6e-8 * (s.Tm[b] ** 4 - tA ** 4) * .11) * dt) / 420 * Math.max(3, o.warm);
       U[pl] += .5 * (s.Tw * .3 + tA * .7 - T[pl]) * dt; s.map[b] += (P[pl] / 1000 - s.map[b]) * dt * 25;
@@ -588,10 +609,11 @@ function makeSim(p, tune, real) {
     const visc = 1 + 1.1 * Math.exp(-(s.To - 288) / 24), fr = (50 * visc + 14 * rpm / 1000) * 1e3 * r.disp * 1e-3 / TAU * (1 + (1 - s.bearing) ** 2 * 5) * Math.min(1, s.w / 3);
     const st = s.crank && !s.seized && rpm < 380 ? 360 * (1 - rpm / 400) : 0; trq += (torque * (dth > 1e-9 ? 1 : 0) - fr - trq) * Math.min(1, dt * 14);
     let ld = 0;
-    if (s.mode === 'hold' || s.mode === 'pull') { const ws = (s.mode === 'hold' ? s.hold : s.pull.set) * TAU / 60, er = s.w - ws; s.li = Math.min(3000, Math.max(0, s.li + er * dt * 260)); ld = Math.min(4000, Math.max(0, s.li + er * 26)); } else s.li = 0;
+    const lt = s.tst?.kind === 'lift'; if (s.mode === 'hold' || s.mode === 'pull' || lt) { const ws = (lt ? 5500 : s.mode === 'hold' ? s.hold : s.pull.set) * TAU / 60, er = s.w - ws; s.li = Math.min(3000, Math.max(0, s.li + er * dt * 260)); ld = Math.min(4000, Math.max(0, s.li + er * 26)); } else s.li = 0;
     s.load = ld; sumT += torque - fr; sumN++;
     let tn = torque - fr - ld + st; if (s.seized) tn -= 4000 * Math.min(1, s.w / 5);
-    s.w += tn / q.inertia * dt; if (s.w < 0 || (s.w < .4 && !s.crank)) s.w = Math.max(0, s.w - dt * 2) * .999; if (s.w < 1e-3 && s.crank && !s.seized) s.w = .5; s.th += s.w * dt / RAD; if (s.th > 1080 * 1000) s.th -= 1080 * 1000;
+    s.w += tn / (q.inertia + (s.tst?.kind === 'launch' && s.tst.t >= 0 ? 4 : 0)) * dt;   // the launch test drops into a heavy drum
+    if (s.w < 0 || (s.w < .4 && !s.crank)) s.w = Math.max(0, s.w - dt * 2) * .999; if (s.w < 1e-3 && s.crank && !s.seized) s.w = .5; s.th += s.w * dt / RAD; if (s.th > 1080 * 1000) s.th -= 1080 * 1000;
     if (++slowN >= 240) { slowly(slowN * dt, rpm); slowN = 0; }
     // sound
     gp = (gp + s.w * dt * p.zb) % TAU; inLP += (P[nb(0, PL)] - P[nb(1, PL)] - inLP) * .3; sp *= .985;
@@ -613,7 +635,7 @@ function makeSim(p, tune, real) {
     qWall = qRot = 0;
     s.tq += (sumT / sumN - s.tq) * Math.min(1, h * 9); sumT = sumN = 0;
     s.airFlow += (fAir / h - s.airFlow) * Math.min(1, h * 6); s.fuelFlow += (fFuel / h - s.fuelFlow) * Math.min(1, h * 6); s.duty += (Math.min(1.3, asked / Math.max(1e-12, full)) - s.duty) * Math.min(1, h * 8); asked = full = 0; fAir = fFuel = 0;
-    for (const b of [0, 1]) { if (exM[b] > 1e-7) s.egt[b] += (exH[b] / exM[b] - s.egt[b]) * Math.min(1, h * 5); else s.egt[b] += (s.Tm[b] - s.egt[b]) * Math.min(1, h * .8); exH[b] = exM[b] = 0; }
+    for (const b of [0, 1]) { if (exM[b] > 1e-7) s.egt[b] += ((s.als ? Math.max(exH[b] / exM[b], T[nb(b, EX)]) : exH[b] / exM[b]) - s.egt[b]) * Math.min(1, h * 5); else s.egt[b] += (s.Tm[b] - s.egt[b]) * Math.min(1, h * .8); exH[b] = exM[b] = 0; }
     s.knock = Math.max(kPk, s.knock * Math.exp(-h * 3)); kPk = 0; for (let n = 0; n < 6; n++) s.kn6[n] *= Math.exp(-h * 2); s.retard = Math.max(0, s.retard - h * .9);
     s.oilP = s.w < 1 ? 0 : Math.min(6.2, rpm / 1000 * 1.35 * (1 + 1.4 * Math.exp(-(s.To - 290) / 30))) * (.3 + .7 * s.bearing) * Math.min(1, Math.max(.35, 1.9 - s.To / 460));
     if (s.oilP == null) s.oilP = 0;
@@ -628,6 +650,13 @@ function makeSim(p, tune, real) {
     }
     // dyno pull and compression test
     if (s.mode === 'pull') { const u = s.pull; u.wait -= h; if (u.wait < 0) { u.set += u.rate * h; const bin = Math.round(u.set / 100) * 100; if (bin !== u.bin && bin >= u.from + 100) { u.bin = bin; u.pts.push([bin, (s.load + 0) * p.zo / p.zb * .97, s.load * s.w * .97 / 1000, (s.map[0] + s.map[1]) / 200 - 1.013]); } } if (u.set >= u.to || (u.wait < -1 && rpm < u.from * .55) || s.seized) { if (u.pts.length > 5) { u.done = 1; s.last = { n: ++s.runs, pts: u.pts.slice() }; say(`Pull ${s.runs} finished`); } else say('Pull stopped early', 1); s.mode = 'free'; s.thr = 0; s.pull = null; } }
+    // response tests: a launch off the limiter, or a lift like a slow gear change. Time zero is when the throttle or brake is let go
+    if (s.tst) {
+      const u = s.tst, L = u.kind === 'launch'; u.t += h; if (L) { s.launch = u.t < 0; s.thr = 1; } else s.thr = u.t < -1.5 || u.t >= 0 ? 1 : 0;
+      if (u.t > (L ? -.5 : -1.7)) u.pts.push([u.t, (s.map[0] + s.map[1]) / 200 - 1.013, rpm]);
+      const end = L ? u.t > .3 && rpm > q.limit - 160 || u.t > 6 : u.t > 2.5;
+      if (end || s.seized || !s.ign || (u.t > -2 && rpm < 900)) { if (end) { const hit = u.pts.find(z => z[0] >= 0 && z[1] >= q.boost * .9), at0 = u.pts.reduce((a, z) => Math.abs(z[0]) < Math.abs(a[0]) ? z : a); s.lastT = { n: ++s.tests, kind: u.kind, pts: u.pts.filter((_, i) => i % 2 === 0), full: hit ? hit[0] : null, at0: at0[1], end: L ? u.t : null }; } else say('Response test stopped early', 1); s.tst = null; s.launch = false; s.mode = 'free'; s.thr = 0; }
+    }
     if (s.comp) { s.comp.t += h; s.crank = true; if (s.comp.t > 3 && !s.comp.z) { s.comp.z = 1; pkC.fill(0); } if (s.comp.t > 5.5) { s.compRes = Array.from(pkC.subarray(0, 18), v => (v - pA) / 1e5); s.comp = null; s.crank = false; say('Compression test finished'); } }
   }
   const RNAME = ['L1', 'L2', 'L3', 'R1', 'R2', 'R3'];
@@ -638,6 +667,7 @@ function makeSim(p, tune, real) {
     set(np, nq, no) { if (np) { p = np; r = solve(p); offs = offs.map((_, n) => mod(r.off(n) - 90, 1080)); for (let i = 0; i < 18; i++) { const v = vol(cOf(i)), f = v / V[i]; V[i] = v; ma[i] *= f; mf[i] *= f; mb[i] *= f; U[i] *= f; } } if (nq) { q = { ...q, ...nq }; plumb(); } if (no) o = { ...o, ...no }; },
     turbo: b => ind.info(b),
     pull() { if (s.w < 80 || s.mode === 'pull') { if (s.w < 80) say('Start the engine before a pull'); return; } s.mode = 'pull'; s.thr = 1; s.pull = { from: 2500, to: q.limit - 150, set: 2500, rate: 550, wait: 1.6, pts: [], bin: 0 }; },
+    test(kind) { if (s.w < 80 || s.tst || s.mode === 'pull') { if (s.w < 80) say('Start the engine before a response test'); return; } s.mode = 'free'; s.li = 0; s.tst = { kind, t: kind === 'launch' ? -4 : -6, pts: [] }; },
     compress() { if (s.w > 60) { say('Stop the engine before a compression test'); return; } if (s.seized) { say('It will not turn. The engine is seized', 1); return; } s.comp = { t: 0 }; s.compRes = null; },
     rebuild(n) { const all = n == null; for (let a = 0; a < 18; a++) if (all || (a / 3 | 0) === n) { s.seal[a] = 1; s.broke[a] = 0; } if (all) { ind.repair(); s.bearing = 1; s.warp = 0; s.seized = false; s.wet.fill(0); s.pud.fill(0); s.vap.fill(0); } else { s.wet[n] = 0; } s.compRes = null; say(all ? 'Full rebuild. Everything is new' : `${RNAME[n]} rebuilt with new seals`); },
     cool() { reset(); s.w = 0; s.hot = false; s.crank = false; },
@@ -654,9 +684,9 @@ function simHost(post) {
       if (d.init) { S = makeSim(d.p, d.q, d.o); S.set(d.p, d.q, d.o); }
       if (!S) return; const s = S.s;
       if (d.p && !d.init) S.set(d.p); if (d.q && !d.init) S.set(null, d.q); if (d.o && !d.init) S.set(null, null, d.o);
-      if ('thr' in d && s.mode !== 'pull') s.thr = d.thr; if ('ign' in d) { if (!d.ign && s.ign) S.stopWet(); s.ign = d.ign; if (!d.ign && s.mode === 'pull') { s.mode = 'free'; s.pull = null; s.thr = 0; } } if ('crank' in d) s.crank = d.crank;
-      if ('mode' in d && s.mode !== 'pull') s.mode = d.mode; if ('hold' in d) s.hold = d.hold; if ('scale' in d) scale = d.scale; if ('snd' in d) snd = d.snd; if ('lead' in d) lead = d.lead; if ('sleep' in d) asleep = d.sleep;
-      if (d.do === 'pull') S.pull(); if (d.do === 'comp') S.compress(); if (d.do === 'rebuild') S.rebuild(d.i); if (d.do === 'cool') S.cool(); if (d.do === 'warm') S.warm();
+      if ('thr' in d && s.mode !== 'pull' && !s.tst) s.thr = d.thr; if ('launch' in d && !s.tst && s.mode !== 'pull') s.launch = d.launch && s.w > 60; if ('ign' in d) { if (!d.ign && s.ign) S.stopWet(); s.ign = d.ign; if (!d.ign && s.mode === 'pull') { s.mode = 'free'; s.pull = null; s.thr = 0; } if (!d.ign) s.launch = false; } if ('crank' in d) s.crank = d.crank;
+      if ('mode' in d && s.mode !== 'pull' && !s.tst) s.mode = d.mode; if ('hold' in d) s.hold = d.hold; if ('scale' in d) scale = d.scale; if ('snd' in d) snd = d.snd; if ('lead' in d) lead = d.lead; if ('sleep' in d) asleep = d.sleep;
+      if (d.do === 'pull') S.pull(); if (d.do === 'test') S.test(d.kind); if (d.do === 'comp') S.compress(); if (d.do === 'rebuild') S.rebuild(d.i); if (d.do === 'cool') S.cool(); if (d.do === 'warm') S.warm();
     },
     tick(now) {
       const el = Math.min(.1, (now - (prev || now)) / 1000); prev = now; if (!S || asleep) return;
@@ -664,7 +694,7 @@ function simHost(post) {
       const t0 = performance.now(); S.run(n, scale, L, R2, stride); const used = (performance.now() - t0) / (n / SR * 1000); busy += (used - busy) * .05; if (busy > .75 && stride === 1) stride = 2;
       if (snd) { const a = new Float32Array(n * 2), b = new Float32Array(n * 2); for (let i = 0; i < n; i++) { a[2 * i] = (pl + L[i]) / 2; a[2 * i + 1] = pl = L[i]; b[2 * i] = (pr + R2[i]) / 2; b[2 * i + 1] = pr = R2[i]; } post({ a, b }, [a.buffer, b.buffer]); }
       const s = S.s; if (now - lastState > 15) {
-        lastState = now; const m = { st: { rpm: s.w * 60 / TAU, th: s.th, t: s.t, map: [...s.map], egt: [...s.egt], tm: [...s.Tm], lam: s.lamS, tq: s.tq, load: s.load, kn: s.knock, ret: s.retard, Tw: s.Tw, To: s.To, oil: s.oilP || 0, air: s.airFlow, fuel: s.fuelFlow, thr: s.thrA, mode: s.mode, pull: s.pull && { pts: s.pull.pts, set: s.pull.set }, last: s.last, comp: !!s.comp, crank: s.crank, ign: s.ign, seized: s.seized, hot: s.hot, turbo: [S.turbo(0), S.turbo(1)], duty: s.duty, peak: s.peak, busy, stride, pops: [...s.pops], miss: Array.from(s.miss) } };
+        lastState = now; const m = { st: { rpm: s.w * 60 / TAU, th: s.th, t: s.t, map: [...s.map], egt: [...s.egt], tm: [...s.Tm], lam: s.lamS, tq: s.tq, load: s.load, kn: s.knock, ret: s.retard, Tw: s.Tw, To: s.To, oil: s.oilP || 0, air: s.airFlow, fuel: s.fuelFlow, thr: s.thrA, mode: s.mode, pull: s.pull && { pts: s.pull.pts, set: s.pull.set }, last: s.last, launch: s.launch, als: s.als, alsHot: s.alsHot, tst: s.tst && { kind: s.tst.kind, t: s.tst.t, pts: s.tst.pts }, lastT: s.lastT, comp: !!s.comp, crank: s.crank, ign: s.ign, seized: s.seized, hot: s.hot, turbo: [S.turbo(0), S.turbo(1)], duty: s.duty, peak: s.peak, busy, stride, pops: [...s.pops], miss: Array.from(s.miss) } };
         if (now - lastTrace > 120) { lastTrace = now; m.st.trace = Float32Array.from(s.trace); m.st.seal = Array.from(s.seal); m.st.broke = Array.from(s.broke); m.st.bearing = s.bearing; m.st.warp = s.warp; m.st.wet = Math.max(...s.wet); m.st.compRes = s.compRes; m.st.log = s.log.slice(0, 12); m.st.node = [18, 19, 20, 21, 22, 23, 24, 25].map(i => [S.P[i] / 1000, S.T[i] - 273.15]); }
         post(m);
       }
@@ -684,12 +714,12 @@ const FIELDS = [
   ['Gear teeth'], ['zb', 'Bank pinions', 'T', 36, 50, 1], ['zo', 'Output gear', 'T', 36, 60, 1], ['zi', 'Idler', 'T', 18, 32, 1]];
 const PRESETS = { '4.2 L baseline': {}, '13B-size internals, 3.9 L': { b: 80 }, 'Boosted, 2 bar absolute': { map: 200, cr: 9 }, 'Banks firing in step': { off: 0 }, 'Long-stroke, tight seals': { R: 105, e: 17, b: 75 } };
 const STROKES = ['Intake', 'Compression', 'Power', 'Exhaust'], RN = ['L1', 'L2', 'L3', 'R1', 'R2', 'R3'];
-let p = { ...DEF }, S = { mode: 'sim', rot: 0, view: 'iso', cut: 'cut', ex: 0, bal: true, slow: 9, hide: [], vol: 60, snd: true, hold: 4000 }, Q = { ...TUNE }, O = { ...REAL }, runs = [], lv = null, th = 40, playing = !matchMedia('(prefers-reduced-motion:reduce)').matches, r;
+let p = { ...DEF }, S = { mode: 'sim', rot: 0, view: 'iso', cut: 'cut', ex: 0, bal: true, slow: 9, hide: [], vol: 60, snd: true, hold: 4000 }, Q = { ...TUNE }, O = { ...REAL }, runs = [], tests = [], lv = null, th = 40, playing = !matchMedia('(prefers-reduced-motion:reduce)').matches, r;
 const f0 = n => Math.round(n).toLocaleString('en-US'), f1 = n => n.toFixed(1), f2 = n => n.toFixed(2);
 
 const clean = (o = {}) => { for (const f of FIELDS) if (f[1] && Number.isFinite(+o[f[0]])) p[f[0]] = Math.min(f[4], Math.max(f[3], +o[f[0]])); };
-const take = d => { if (!d) return; clean(d.p); if (d.S) for (const k in S) if (typeof d.S[k] === typeof S[k]) S[k] = d.S[k]; if (!(S.rot >= 0 && S.rot < 6)) S.rot = 0; if (!VIEWS[S.view]) S.view = 'iso'; if (!CUTS[S.cut]) S.cut = 'cut'; if (!Array.isArray(S.hide)) S.hide = []; if (Number.isFinite(d.th)) th = d.th; for (const [T, src, base] of [[Q, d.Q, TUNE], [O, d.O, REAL]]) if (src) for (const k in base) if (typeof src[k] === typeof base[k]) T[k] = src[k]; if (S.mode !== 'design') S.mode = 'sim'; if (Array.isArray(d.runs)) runs = d.runs.filter(q => q && Array.isArray(q.pts)).slice(0, 4); };
-const pack = () => ({ p, S, th, Q, O, runs });
+const take = d => { if (!d) return; clean(d.p); if (d.S) for (const k in S) if (typeof d.S[k] === typeof S[k]) S[k] = d.S[k]; if (!(S.rot >= 0 && S.rot < 6)) S.rot = 0; if (!VIEWS[S.view]) S.view = 'iso'; if (!CUTS[S.cut]) S.cut = 'cut'; if (!Array.isArray(S.hide)) S.hide = []; if (Number.isFinite(d.th)) th = d.th; for (const [T, src, base] of [[Q, d.Q, TUNE], [O, d.O, REAL]]) if (src) for (const k in base) if (typeof src[k] === typeof base[k]) T[k] = src[k]; if (S.mode !== 'design') S.mode = 'sim'; if (Array.isArray(d.runs)) runs = d.runs.filter(q => q && Array.isArray(q.pts)).slice(0, 4); if (Array.isArray(d.tests)) tests = d.tests.filter(q => q && Array.isArray(q.pts)).slice(0, 8); };
+const pack = () => ({ p, S, th, Q, O, runs, tests });
 const save = () => { try { localStorage.setItem('six-rotor-v1', JSON.stringify(pack())); } catch { } };
 const VIEWS = { iso: 'Iso', front: 'Front', side: 'Side', top: 'Top', gears: 'Rear' }, CUTS = { shut: 'Closed', cut: 'Cutaway', open: 'Covers off' };
 
@@ -913,7 +943,7 @@ function init3D() {
   const M = (color, metalness, roughness, x = {}) => new THREE.MeshPhysicalMaterial({ color, metalness, roughness, ...x });
   const mat = {
     hous: M(0xc4046a, .55, .34, { clearcoat: .45, clearcoatRoughness: .3 }), housC: M(0xe0559a, .05, .7, { map: ht }), plate: M(0xb4b4ba, .88, .36), plateC: M(0xb9b8be, .05, .7, { map: ht }), rotor: M(0x5c5a62, .8, .4), seal: M(0xd9a441, .9, .3), dark: M(0x232126, .5, .6), shaft: M(0xe2e2e6, 1, .18), brass: M(0xd8ac3a, .9, .28),
-    sun: M(0xd8ac3a, .9, .3), idl: M(0xc4046a, .55, .34, { clearcoat: .45, clearcoatRoughness: .3 }), out: M(0xb9b9c0, .95, .28), case: M(0x9d9ba3, .85, .45), bed: M(0x35323a, .6, .5), white: M(0xf4f2ee, 0, .35), port: M(0x8f8d95, .9, .35), inm: M(0xa9a8b0, .85, .4), exL: M(0x8a7f78, .8, .45), exR: M(0x8a7f78, .8, .45), fire: new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false })
+    sun: M(0xd8ac3a, .9, .3), idl: M(0xc4046a, .55, .34, { clearcoat: .45, clearcoatRoughness: .3 }), out: M(0xb9b9c0, .95, .28), case: M(0x9d9ba3, .85, .45), bed: M(0x35323a, .6, .5), white: M(0xf4f2ee, 0, .35), port: M(0x8f8d95, .9, .35), inm: M(0xa9a8b0, .85, .4), exL: M(0x8a7f78, .8, .45), exR: M(0x8a7f78, .8, .45), fire: new THREE.MeshBasicMaterial({ color: 0xff8418, transparent: true, opacity: .8, depthWrite: false, toneMapped: false })
   };
   const edge = new THREE.LineBasicMaterial({ color: 0x1a171d, transparent: true, opacity: .42 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: .34 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
@@ -1133,7 +1163,7 @@ const TF = [
   ['Air and exhaust', [['tb', 'Throttle bore', 'mm', 40, 100, 1], ['plen', 'Plenum volume', 'L', 1, 10, .5], ['exh', 'Exhaust bore', 'mm', 45, 110, 1], ['mute', 'Silencer', '%', 0, 90, 5], ['amb', 'Air temperature', '°C', -15, 45, 1]]],
   ['Engine', [['cr', 'Compression ratio', ': 1', 7, 13, .1], ['idle', 'Idle speed', 'rpm', 800, 2200, 50], ['inertia', 'Flywheel inertia', 'kg·m²', .2, 1.6, .05], ['cool', 'Radiator size', '%', 20, 150, 5]]]];
 const TS = { 1: 'Real', .1: '1/10', .01: '1/100', .002: '1/500' };
-let bus = null, host = null, scale = 1, thr = 0, revving = false, crankUntil = 0, ctx = null, gain = null, playAt = 0, lastRun = 0, slowT = 0, chartT = 0, flowOff = [0, 0];
+let lastTest = 0, tkind = 'launch', staging = false, bus = null, host = null, scale = 1, thr = 0, revving = false, crankUntil = 0, ctx = null, gain = null, playAt = 0, lastRun = 0, slowT = 0, chartT = 0, flowOff = [0, 0];
 const tell = m => { if (bus) bus.postMessage(m); else host?.msg(m); };
 
 function hear(d) {
@@ -1145,6 +1175,7 @@ function hear(d) {
   if (d.st) {
     const o = lv; lv = d.st; if (o) for (const k of ['trace', 'seal', 'broke', 'bearing', 'warp', 'wet', 'compRes', 'log', 'node']) if (!(k in lv)) lv[k] = o[k];
     if (lv.last && lv.last.n !== lastRun) { lastRun = lv.last.n; runs.unshift({ pts: lv.last.pts, name: buildName() }); runs.length = Math.min(runs.length, 4); drawDyno(); save(); setThr(0); }
+    if (lv.lastT && lv.lastT.n !== lastTest) { lastTest = lv.lastT.n; const q = lv.lastT; tests.unshift({ kind: q.kind, pts: q.pts, full: q.full, at0: q.at0, end: q.end, name: buildName() + (Q.ind === 'na' ? '' : `, anti-lag ${alsNow()}`) }); tests = [...tests.filter(z => z.kind === 'launch').slice(0, 4), ...tests.filter(z => z.kind === 'lift').slice(0, 4)]; tkind = q.kind; showTk(); drawResp(); save(); setThr(0); }
   }
 }
 function bootSim() {
@@ -1157,19 +1188,24 @@ function bootSim() {
   // static furniture
   $('tf').innerHTML = TF.map(([h, fs]) => `<div><h3>${h}</h3>${fs.map(f => `<div class="f"><div><label for="t-${f[0]}">${f[1]}</label><input type="number" id="t-${f[0]}" min="${f[3]}" max="${f[4]}" step="${f[5]}"><span style="width:44px">${f[2]}</span></div><input type="range" id="u-${f[0]}" aria-label="${f[1]}" min="${f[3]}" max="${f[4]}" step="${f[5]}"></div>`).join('')}${h === 'Engine' ? `<div class="opt"><label for="t-cut">Limiter cuts</label><select id="t-cut"><option value="spark">Spark, bangs</option><option value="fuel">Fuel, clean</option></select></div><label class="tick" style="margin-top:6px"><input type="checkbox" id="t-over"> Cut fuel when coasting</label>` : h === 'Turbos' ? '<label class="tick" style="margin-top:6px"><input type="checkbox" id="t-bov"> Blow-off valve</label>' : ''}</div>`).join('');
   $('fuel').innerHTML = Object.entries(FUELS).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join(''); $('tpre').innerHTML = '<option value="">Custom</option>' + Object.entries(TPRE).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
+  $('af').innerHTML = AF.map(f => `<div class="f"><div><label for="t-${f[0]}">${f[1]}</label><input type="number" id="t-${f[0]}" min="${f[3]}" max="${f[4]}" step="${f[5]}"><span style="width:44px">${f[2]}</span></div><input type="range" id="u-${f[0]}" aria-label="${f[1]}" min="${f[3]}" max="${f[4]}" step="${f[5]}"></div>`).join('');
   drawTach(); drawPipes(); showTune(); showReal(); showLd(); showTs(); $('vol').value = S.vol; $('snd').setAttribute('aria-pressed', S.snd); $('holdr').value = S.hold; $('holdv').textContent = f0(S.hold) + ' rpm'; tnote();
 }
 
 // ---- Tuning and realism ----
-const flat = TF.flatMap(q => q[1]);
-const showTune = skip => { for (const f of flat) for (const a of ['t-', 'u-']) if (a + f[0] !== skip) $(a + f[0]).value = f[0] === 'cr' ? p.cr : Q[f[0]]; $('t-cut').value = Q.cutType; $('t-over').checked = Q.overrun; $('t-bov').checked = Q.bov; $('fuel').value = Q.fuel; $('qb').value = Q.boost; $('qbv').textContent = f2(Q.boost) + ' bar'; $('qbf').style.display = $('tf').children[1].style.display = Q.ind === 'na' ? 'none' : ''; $('tpre').value = Object.keys(TPRE).find(k => { const w = { ...TUNE, ...TPRE[k][1] }; return Object.keys(TUNE).every(a => w[a] === Q[a]) && p.cr === 10; }) ?? ''; showInd(); };
+const AF = [['lrpm', 'Launch rpm', 'rpm', 3000, 8500, 100], ['alsLate', 'Spark after top dead centre', '°', 10, 55, 1], ['alsAir', 'Bypass air', '%', 0, 100, 5], ['alsFuel', 'Extra fuel', '%', 0, 25, 1]];
+const ALS = { off: ['Off', { als: false }], mild: ['Mild', { als: true, alsAir: 30, alsLate: 28, alsFuel: 4 }], hard: ['Hard', { als: true, alsAir: 80, alsLate: 45, alsFuel: 12 }] };
+const alsNow = () => !Q.als ? 'off' : ['mild', 'hard'].find(k => Object.entries(ALS[k][1]).every(([a, b]) => Q[a] === b)) ?? 'custom', KEEP = ['als', 'alsAir', 'alsLate', 'alsFuel', 'lrpm'];
+const flat = [...TF.flatMap(q => q[1]), ...AF];
+const showTune = skip => { for (const f of flat) for (const a of ['t-', 'u-']) if (a + f[0] !== skip) $(a + f[0]).value = f[0] === 'cr' ? p.cr : Q[f[0]]; $('t-cut').value = Q.cutType; $('t-over').checked = Q.overrun; $('t-bov').checked = Q.bov; $('fuel').value = Q.fuel; $('qb').value = Q.boost; $('qbv').textContent = f2(Q.boost) + ' bar'; $('qbf').style.display = $('tf').children[1].style.display = Q.ind === 'na' ? 'none' : ''; $('tpre').value = Object.keys(TPRE).find(k => { const w = { ...TUNE, ...TPRE[k][1] }; return Object.keys(TUNE).every(a => KEEP.includes(a) || w[a] === Q[a]) && p.cr === 10; }) ?? ''; $('afn').style.display = Q.ind === 'na' ? '' : 'none'; $('alw').style.display = Q.ind === 'na' ? 'none' : ''; showInd(); showAls(); };
 const setTune = (skip) => { showTune(skip); tell({ q: Q }); drawTach(); drawPipes(); save(); };
-$('tf').addEventListener('input', e => { const id = e.target.id, f = flat.find(q => q[0] === id.slice(2)); if (id === 't-cut') Q.cutType = e.target.value; else if (id === 't-over') Q.overrun = e.target.checked; else if (id === 't-bov') { Q.bov = e.target.checked; dirty = true; } else if (f) { const v = parseFloat(e.target.value); if (!(v >= f[3] && v <= f[4])) return; if (f[0] === 'cr') { p.cr = v; changed(); } else Q[f[0]] = v; if (/^(tb|exh|wheel|ic)$/.test(f[0])) dirty = true; } setTune(id); });
-$('tf').addEventListener('change', () => showTune());
+const tuneIn = e => { const id = e.target.id, f = flat.find(q => q[0] === id.slice(2)); if (id === 't-cut') Q.cutType = e.target.value; else if (id === 't-over') Q.overrun = e.target.checked; else if (id === 't-bov') { Q.bov = e.target.checked; dirty = true; } else if (f) { const v = parseFloat(e.target.value); if (!(v >= f[3] && v <= f[4])) return; if (f[0] === 'cr') { p.cr = v; changed(); } else Q[f[0]] = v; if (/^(tb|exh|wheel|ic)$/.test(f[0])) dirty = true; } setTune(id); };
+for (const k of ['tf', 'af']) { $(k).addEventListener('input', tuneIn); $(k).addEventListener('change', () => showTune()); }
 const TPRE = { na: ['No turbos, pump 98', { ind: 'na' }], street: ['Street turbo, pump 98, 0.6 bar', {}], track: ['Track turbo, E85, 1.2 bar', { fuel: 'e85', boost: 1.2, inj: 2400 }], send: ['Full send, E85, 2 bar', { fuel: 'e85', boost: 2, wheel: 94, lead: 34, inj: 3500 }] };
 const buildName = () => `${Q.ind === 'na' ? 'No turbos' : `Turbo ${f2(Q.boost)} bar`}, ${FUELS[Q.fuel].name}`;
+const showAls = seg('als', Object.fromEntries(Object.entries(ALS).map(([k, v]) => [k, v[0]])), alsNow, k => { Object.assign(Q, ALS[k][1]); setTune(); });
 const showInd = seg('ind', { na: 'No turbos', turbo: 'Twin turbo' }, () => Q.ind, k => { Q.ind = k; dirty = refit = true; setTune(); });
-$('tpre').onchange = e => { const t = TPRE[e.target.value]; if (!t) return; Q = { ...TUNE, ...t[1] }; if (p.cr !== 10) { p.cr = 10; changed(); } dirty = refit = true; setTune(); };
+$('tpre').onchange = e => { const t = TPRE[e.target.value]; if (!t) return; Q = { ...TUNE, ...Object.fromEntries(KEEP.map(k => [k, Q[k]])), ...t[1] }; if (p.cr !== 10) { p.cr = 10; changed(); } dirty = refit = true; setTune(); };
 $('fuel').onchange = e => { Q.fuel = e.target.value; setTune(); }; $('qb').oninput = e => { Q.boost = +e.target.value; setTune(); };
 const showRp = seg('rp', Object.fromEntries(Object.entries(RPRE).map(([k, v]) => [k, v[0]])), () => Object.keys(RPRE).find(k => Object.entries(RPRE[k][1]).every(([a, b]) => O[a] === b)), k => { O = { ...RPRE[k][1] }; showReal(); tell({ o: O }); });
 function showReal() { $('o-damage').value = O.damage; $('o-warm').value = O.warm; for (const k of ['limiter', 'knockCtl', 'heatCut', 'boostCut', 'flood']) $('o-' + k).checked = O[k]; showRp(); }
@@ -1189,6 +1225,11 @@ $('thr').oninput = e => setThr(+e.target.value);
 const rev = on => { if (revving === on) return; revving = on; tell({ thr: on ? 1 : thr / 100 }); $('thrv').textContent = (on ? 100 : Math.round(thr)) + '%'; };
 $('rev').addEventListener('pointerdown', e => { e.preventDefault(); $('rev').setPointerCapture(e.pointerId); wake(); rev(true); }); for (const k of ['pointerup', 'pointercancel']) $('rev').addEventListener(k, () => rev(false));
 $('rev').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); rev(true); } }); $('rev').addEventListener('keyup', () => rev(false));
+const stage = on => { if (staging === on) return; if (on && !(lv?.rpm > 700)) return flash('Start the engine first'); staging = on; if (on) wake(); tell({ launch: on }); };
+$('lau').addEventListener('pointerdown', e => { e.preventDefault(); $('lau').setPointerCapture(e.pointerId); stage(true); }); for (const k of ['pointerup', 'pointercancel']) $('lau').addEventListener(k, () => stage(false));
+$('lau').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stage(true); } }); $('lau').addEventListener('keyup', () => stage(false));
+const test = kind => { if (!(lv?.rpm > 700)) return flash('Start the engine first'); if (Q.ind === 'na' && kind === 'lift') flash('No turbos fitted, so there is no lag to beat'); wake(); if (ldMode !== 'free') { ldMode = 'free'; showLd(); } tkind = kind; showTk(); tell({ do: 'test', kind }); };
+$('tl').onclick = () => test('launch'); $('tf2').onclick = () => test('lift');
 const running = () => lv && lv.ign && lv.rpm > 420;
 function startStop() { wake(); if (lv?.comp) return; if (lv?.ign) { tell({ ign: false, crank: false }); crankUntil = 0; setThr(0); } else { if (lv?.seized) return flash('It is seized. Rebuild it first'); tell({ ign: true, crank: true }); crankUntil = performance.now() + 5000 / scale; } }
 $('go').onclick = startStop;
@@ -1196,8 +1237,8 @@ function wake() { if (!S.snd) return; try { if (!ctx) { ctx = new (window.AudioC
 $('snd').onclick = () => { S.snd = !S.snd; $('snd').setAttribute('aria-pressed', S.snd); if (S.snd) wake(); else { tell({ snd: false }); gain?.gain.setTargetAtTime(0, ctx.currentTime, .03); } save(); };
 $('vol').oninput = e => { S.vol = +e.target.value; if (gain) gain.gain.setTargetAtTime((S.vol / 100) ** 1.6 * 5, ctx.currentTime, .03); save(); };
 let flashT = 0, flashM = ''; const flash = (m, ms = 2600) => { flashM = m; flashT = performance.now() + ms; };
-addEventListener('keydown', e => { if (S.mode !== 'sim' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || /TEXTAREA|SELECT/.test(e.target.tagName) || e.target.type === 'number') return; const k = e.key.toLowerCase(); if (k === 's') startStop(); else if (k === 'w') { wake(); rev(true); } else if (k === 'p') pull(); });
-addEventListener('keyup', e => { if (e.key.toLowerCase() === 'w') rev(false); }); addEventListener('blur', () => rev(false));
+addEventListener('keydown', e => { if (S.mode !== 'sim' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || /TEXTAREA|SELECT/.test(e.target.tagName) || e.target.type === 'number') return; const k = e.key.toLowerCase(); if (k === 's') startStop(); else if (k === 'w') { wake(); rev(true); } else if (k === 'l') stage(true); else if (k === 'p') pull(); });
+addEventListener('keyup', e => { if (e.key.toLowerCase() === 'w') rev(false); if (e.key.toLowerCase() === 'l') stage(false); }); addEventListener('blur', () => { rev(false); stage(false); });
 document.addEventListener('visibilitychange', () => sleepy()); const sleepy = () => { const z = document.hidden || S.mode !== 'sim'; tell({ sleep: z }); if (ctx) z ? ctx.suspend() : S.snd && ctx.resume(); };
 
 // ---- Which view ----
@@ -1205,7 +1246,7 @@ const showMode = seg('mode', { sim: 'Simulator', design: 'Design' }, () => S.mod
 function setMode(k, first) {
   S.mode = k; document.body.dataset.mode = k; showMode(); sleepy(); pick(null);
   $('cyh').textContent = k === 'sim' ? 'Inside a chamber' : 'Cycle and torque'; $('cyp').textContent = k === 'sim' ? 'Live from the running engine. Each chamber takes 1080° of shaft rotation for its four strokes.' : 'Each chamber takes 1080° of shaft rotation for its four strokes. Drag on a chart to move the engine.';
-  statics(); if (k === 'sim') drawDyno(); if (!first) save();
+  statics(); if (k === 'sim') { drawDyno(); drawResp(); showTk(); } if (!first) save();
 }
 addEventListener('hashchange', () => { const k = location.hash === '#design' ? 'design' : 'sim'; if (k !== S.mode) { setMode(k); scrollTo(0, 0); } });
 
@@ -1234,11 +1275,11 @@ function cockpit(t) {
   $('trpm').textContent = f0(Math.round(v.rpm / 10) * 10); $('tst').textContent = v.stride > 1 ? 'reduced detail' : 'rpm';
   $('bk2').innerHTML = `${f0(pw)}<small>kW</small>`; $('bt2').innerHTML = `${f0(tq)}<small>N·m</small>`;
   METS.forEach((m, i) => { const el = $('mets').children[i], x = m[4](v), n = Math.max(0, Math.min(1, (x - m[1]) / (m[2] - m[1]))); el.querySelector('u').style.width = (m[0] === 'Mixture' && !running() ? 0 : n * 100) + '%'; el.querySelector('.num').textContent = m[5](v); const hi = m[3] && x > m[3] || m[0] === 'Oil pressure' && running() && v.oil < .8; el.classList.toggle('hi', !!hi); });
-  const st = $('status'), hurt = v.broke && v.broke.some(x => x); let msg = now < flashT ? flashM : v.seized ? 'Seized. It needs a rebuild' : v.comp ? 'Compression test: cranking without spark' : crankUntil ? 'Cranking' : v.hot ? 'Shut down: too hot' : v.mode === 'pull' ? `Power pull at ${f0(v.rpm)} rpm` : running() ? hurt ? 'Running rough, apex seal broken' : v.turbo.some(t => t?.dead) ? 'Turbo has let go' : v.duty > .97 && v.rpm > 2000 ? 'Injectors maxed out, running lean' : v.kn > 1.5 ? 'Knocking' : v.Tw < 323 ? 'Running, still cold' : 'Running' : v.rpm > 60 ? 'Spinning down' : 'Stopped. Press Start, or S';
+  const st = $('status'), hurt = v.broke && v.broke.some(x => x); let msg = now < flashT ? flashM : v.seized ? 'Seized. It needs a rebuild' : v.comp ? 'Compression test: cranking without spark' : crankUntil ? 'Cranking' : v.hot ? 'Shut down: too hot' : v.tst ? v.tst.kind === 'launch' ? v.tst.t < 0 ? `Launch test: holding ${f0(Q.lrpm)} rpm` : 'Launch test: go' : v.tst.t < -1.5 ? 'Lift test: building boost' : v.tst.t < 0 ? 'Lift test: off the throttle' : 'Lift test: back on it' : v.launch ? 'On the launch limiter' : v.mode === 'pull' ? `Power pull at ${f0(v.rpm)} rpm` : running() ? hurt ? 'Running rough, apex seal broken' : v.als ? 'Anti-lag banging away' : v.alsHot && v.rpm > 2300 && v.thr < .1 ? 'Anti-lag paused, exhaust too hot' : v.turbo.some(t => t?.dead) ? 'Turbo has let go' : v.duty > .97 && v.rpm > 2000 ? 'Injectors maxed out, running lean' : v.kn > 1.5 ? 'Knocking' : v.Tw < 323 ? 'Running, still cold' : 'Running' : v.rpm > 60 ? 'Spinning down' : 'Stopped. Press Start, or S';
   st.textContent = msg; st.className = 'only-s' + (v.seized || v.hot || running() && (hurt || v.kn > 1.5) ? ' bad' : '');
-  $('go').textContent = v.ign ? 'Stop' : 'Start'; $('go').classList.toggle('stop', !!v.ign); $('pull').disabled = $('pull2').disabled = v.mode === 'pull';
-  if (v.mode === 'pull') { thr = 0; $('thrv').textContent = '100%'; $('thr').value = 100; } else if (+$('thr').value !== thr && document.activeElement !== $('thr')) { $('thr').value = thr; $('thrv').textContent = Math.round(thr) + '%'; }
-  if (t - chartT > 260) { chartT = t; if (seen.cP && v.trace) drawCharts(); if (v.mode === 'pull' && seen.cK) drawDyno(); if (seen.health || !hkey) drawHealth(); if (seen.pipes || !flowOff[1]) { livePipes(); if (v.node) flowOff[1] = 1; } }
+  $('go').textContent = v.ign ? 'Stop' : 'Start'; $('go').classList.toggle('stop', !!v.ign); $('pull').disabled = $('pull2').disabled = $('tl').disabled = $('tf2').disabled = v.mode === 'pull' || !!v.tst;
+  if (v.mode === 'pull' || v.tst || v.launch) { if (!v.launch || v.tst) thr = 0; const z = Math.round(v.thr * 100); $('thrv').textContent = z + '%'; $('thr').value = z; } else if (+$('thr').value !== thr && document.activeElement !== $('thr')) { $('thr').value = thr; $('thrv').textContent = Math.round(thr) + '%'; }
+  if (t - chartT > 260) { chartT = t; if (seen.cP && v.trace) drawCharts(); if (v.mode === 'pull' && seen.cK) drawDyno(); if (v.tst && seen.cL) drawResp(); if (seen.health || !hkey) drawHealth(); if (seen.pipes || !flowOff[1]) { livePipes(); if (v.node) flowOff[1] = 1; } }
 }
 
 // ---- Dyno charts ----
@@ -1255,17 +1296,29 @@ function drawDyno() {
   $('dcap').textContent = cur ? 'Pink is the latest pull, grey ones are earlier, and the dotted line is the design estimate. Rpm is at the engine shafts.' : 'No pulls yet. Start the engine and run one. The dotted line is what the design estimate expects.'; $('clr').style.display = runs.length ? '' : 'none';
 }
 
+// ---- Launch and lift response ----
+const showTk = seg('tk', { launch: 'Launch', lift: 'Lift' }, () => tkind, k => { tkind = k; drawResp(); });
+function drawResp() {
+  const L = tkind === 'launch', set = tests.filter(q => q.kind === tkind), now = lv?.tst?.kind === tkind && lv.tst.pts.length > 1 ? lv.tst.pts : null, cur = now || set[0]?.pts, old = now ? set : set.slice(1), all = [cur, ...old.map(q => q.pts)].filter(Boolean).flat();
+  const hi = Math.max(Q.ind === 'na' ? .5 : Q.boost, ...all.map(q => q[1])) * 1.15, lo = L ? Math.min(-.2, ...all.map(q => q[1])) : -1, x1 = L ? Math.max(1.5, ...all.map(q => q[0])) : 2.5, near = (q, x) => q.reduce((a, b) => Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a), sg = v => (v < 0 ? '−' : '+') + f2(Math.abs(v));
+  chart('cL', { x: [L ? -.5 : -1.7, x1], y: [lo, hi], yu: 'bar', yt: [...(L ? [] : [-1, -.5]), ...nice(hi)], xt: [...(L ? [] : [-1.5, -1, -.5]), 0, .5, 1, 1.5, 2, 2.5, 3, 4, 5].filter(v => v <= x1), xu: ' s', right: 20, top: 40,
+    tip: x => cur ? `${f2(near(cur, x)[0])} s\n${now ? 'This test' : 'Latest'}: ${sg(near(cur, x)[1])} bar\n${f0(near(cur, x)[2])} rpm${old.map((o, i) => `\nEarlier ${i + 1}: ${sg(near(o.pts, x)[1])} bar`).join('')}` : null,
+    draw: ({ X, Y, line, h, B, T, w }) => [[0, L ? 'Released' : 'Back on throttle'], ...(L ? [] : [[-1.5, 'Lift off']])].map(([v, n]) => `<path d="M${X(v)} ${T - 8}V${h - B}" stroke="var(--ink)" stroke-dasharray="3 4"/><text x="${X(v)}" y="${T - 15}" font-size="13" text-anchor="middle">${n}</text>`).join('') + (Q.ind === 'na' ? '' : `<path d="M${X(L ? -.5 : -1.7)} ${Y(Q.boost)}H${X(x1)}" stroke="var(--mute)" stroke-dasharray="8 5"/><text x="${X(x1)}" y="${Y(Q.boost) - 7}" font-size="13" text-anchor="end">Target</text>`) + old.map((o, i) => line(o.pts, 'var(--mute)', 1.6, `opacity="${.95 - i * .25}"`)).join('') + (cur ? line(cur, 'var(--accbg)', 3) : '') });
+  $('rh').textContent = set.length ? '' : L ? 'No launch tests yet. The engine sits on the launch limiter for four seconds, then is let go into a heavy drum.' : 'No lift tests yet. Full throttle at 5,500 rpm, off for 1.5 seconds like a slow gear change, then back on.';
+  $('rt').innerHTML = set.length ? `<thead><tr><th>Test</th><th class="n">${L ? 'Boost at release' : 'Boost kept'}</th><th class="n">Full boost after</th></tr></thead><tbody></tbody>` : ''; set.forEach((o, i) => { const tr = $('rt').tBodies[0].insertRow(); [(i ? `Earlier ${i}: ` : 'Latest: ') + o.name, sg(+o.at0 || 0) + ' bar', o.full == null ? 'Never' : +o.full < .05 ? 'At once' : f2(+o.full) + ' s'].forEach((t, j) => { const td = tr.insertCell(); td.textContent = t; if (j) td.className = 'n'; }); if (!i) tr.style.fontWeight = 700; });
+}
+
 // ---- Plumbing map ----
 function drawPipes() {
   const tb = Q.ind === 'turbo', box = (x, y, w, t, slot) => `<g><rect x="${x}" y="${y - 24}" width="${w}" height="48" rx="4" fill="var(--bg)" stroke="var(--${slot ? 'mute' : 'ink'})" stroke-width="1.5" ${slot ? 'stroke-dasharray="5 4"' : ''}/>${t.split('\n').map((q, i, a) => `<text x="${x + w / 2}" y="${y + 5 + (i - (a.length - 1) / 2) * 16}" font-size="14" text-anchor="middle" ${slot ? 'style="fill:var(--mute)"' : ''}>${q}</text>`).join('')}</g>`;
   const tx = (x, y, k, a = 'middle') => `<text x="${x}" y="${y}" font-size="14" text-anchor="${a}" class="num" data-k="${k}"></text>`;
-  $('pipes').innerHTML = [0, 1].map(b => { const y = 76 + b * 156; return `<path class="cold" d="M64 ${y}H590" stroke="var(--s0)" stroke-width="10" fill="none"/><path class="hotp" d="M590 ${y}H1160" stroke="var(--s2)" stroke-width="10" fill="none"/><path class="fl" d="M64 ${y}H1160" stroke="var(--bg)" stroke-width="3" stroke-dasharray="10 16" fill="none"/>${tb ? `<path data-g="${b}" d="M792 ${y}V${y - 44}H924V${y}" stroke="var(--s2)" stroke-width="6" fill="none"/>${tx(858, y - 52, 'g' + b)}<path data-v="${b}" d="M350 ${y}V${y - 46}" stroke="var(--s0)" stroke-width="6" fill="none"/>${tx(350, y - 52, 'v' + b)}` : ''}${box(4, y, 78, b ? 'Right\nair in' : 'Left\nair in')}${tb ? box(112, y, 104, 'Compressor\n' + Q.wheel + ' mm') : box(112, y, 104, 'Compressor\nslot', 1)}${tb && Q.ic > 0 ? box(236, y, 104, 'Intercooler\n' + Q.ic + '%') : box(236, y, 104, 'Intercooler\nslot', 1)}${box(360, y, 78, 'Throttle\n' + Q.tb + ' mm')}${box(458, y, 78, 'Plenum\n' + Q.plen + ' L')}${box(560, y, 110, b ? 'R1 R2 R3' : 'L1 L2 L3')}${box(700, y, 84, 'Manifold')}${tb ? box(806, y, 104, 'Turbine\nA/R ' + Q.ar) : box(806, y, 104, 'Turbine\nslot', 1)}${box(932, y, 92, 'Downpipe\n' + Q.exh + ' mm')}${box(1046, y, 84, 'Silencer')}${tb ? tx(164, y + 43, 'c' + b) : ''}${tx(298, y + 43, 'n' + b * 4)}${tx(476, y + 43, 'n' + (b * 4 + 1))}${tx(615, y + 43, 'f' + b)}${tx(742, y + 43, 'n' + (b * 4 + 2))}${tx(978, y + 43, 'n' + (b * 4 + 3))}`; }).join('');
+  $('pipes').innerHTML = [0, 1].map(b => { const y = 76 + b * 156; return `<path class="cold" d="M64 ${y}H590" stroke="var(--s0)" stroke-width="10" fill="none"/><path class="hotp" d="M590 ${y}H1160" stroke="var(--s2)" stroke-width="10" fill="none"/><path class="fl" d="M64 ${y}H1160" stroke="var(--bg)" stroke-width="3" stroke-dasharray="10 16" fill="none"/>${tb ? `<path data-g="${b}" d="M792 ${y}V${y - 44}H924V${y}" stroke="var(--s2)" stroke-width="6" fill="none"/>${tx(858, y - 52, 'g' + b)}<path data-v="${b}" d="M350 ${y}V${y - 46}" stroke="var(--s0)" stroke-width="6" fill="none"/>${tx(350, y - 52, 'v' + b)}${tx(478, y - 34, 'a' + b)}` : ''}${box(4, y, 78, b ? 'Right\nair in' : 'Left\nair in')}${tb ? box(112, y, 104, 'Compressor\n' + Q.wheel + ' mm') : box(112, y, 104, 'Compressor\nslot', 1)}${tb && Q.ic > 0 ? box(236, y, 104, 'Intercooler\n' + Q.ic + '%') : box(236, y, 104, 'Intercooler\nslot', 1)}${box(360, y, 78, 'Throttle\n' + Q.tb + ' mm')}${box(458, y, 78, 'Plenum\n' + Q.plen + ' L')}${box(560, y, 110, b ? 'R1 R2 R3' : 'L1 L2 L3')}${box(700, y, 84, 'Manifold')}${tb ? box(806, y, 104, 'Turbine\nA/R ' + Q.ar) : box(806, y, 104, 'Turbine\nslot', 1)}${box(932, y, 92, 'Downpipe\n' + Q.exh + ' mm')}${box(1046, y, 84, 'Silencer')}${tb ? tx(164, y + 43, 'c' + b) : ''}${tx(298, y + 43, 'n' + b * 4)}${tx(476, y + 43, 'n' + (b * 4 + 1))}${tx(615, y + 43, 'f' + b)}${tx(742, y + 43, 'n' + (b * 4 + 2))}${tx(978, y + 43, 'n' + (b * 4 + 3))}`; }).join('');
   $('pnote').textContent = tb ? 'Changes take effect while it runs. The turbine drives the compressor; the wastegate bleeds exhaust past it to hold your boost target.' : 'Changes take effect while it runs. Dashed boxes are empty slots, plain pipe until you fit the turbos.';
   livePipes();
 }
 function livePipes() {
   if (!lv?.node) return; const T = lv.turbo;
-  for (const t of $('pipes').querySelectorAll('[data-k]')) { const [k, ...z] = t.dataset.k, n = +z.join(''); if (k === 'n') t.textContent = `${f0(lv.node[n][0])} kPa, ${f0(lv.node[n][1])} °C`; else if (k === 'f') t.textContent = `${f0(lv.air / 2 * 1000)} g/s`; else if (T[n]) t.textContent = k === 'c' ? T[n].dead ? 'Broken' : `${f0(T[n].rpm / 1000)}k rpm, ${f0(T[n].hot)} °C` : k === 'g' ? `Wastegate ${f0(T[n].gate * 100)}%` : T[n].surge > .3 && T[n].tip > 120 ? 'Surge!' : T[n].bov > .1 ? 'Blow-off open' : Q.bov ? 'Blow-off' : 'No blow-off'; }
+  for (const t of $('pipes').querySelectorAll('[data-k]')) { const [k, ...z] = t.dataset.k, n = +z.join(''); if (k === 'n') t.textContent = `${f0(lv.node[n][0])} kPa, ${f0(lv.node[n][1])} °C`; else if (k === 'f') t.textContent = `${f0(lv.air / 2 * 1000)} g/s`; else if (k === 'a') t.textContent = lv.als && !lv.launch ? 'Anti-lag air open' : ''; else if (T[n]) t.textContent = k === 'c' ? T[n].dead ? 'Broken' : `${f0(T[n].rpm / 1000)}k rpm, ${f0(T[n].hot)} °C` : k === 'g' ? `Wastegate ${f0(T[n].gate * 100)}%` : T[n].surge > .3 && T[n].tip > 120 ? 'Surge!' : T[n].bov > .1 ? 'Blow-off open' : Q.bov ? 'Blow-off' : 'No blow-off'; }
   for (const q of $('pipes').querySelectorAll('[data-g]')) if (T[q.dataset.g]) q.style.opacity = .15 + .85 * T[q.dataset.g].gate; for (const q of $('pipes').querySelectorAll('[data-v]')) if (T[q.dataset.v]) q.style.opacity = .15 + .85 * T[q.dataset.v].bov;
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return; flowOff[0] -= Math.min(24, lv.air * 50); for (const q of $('pipes').querySelectorAll('.fl')) { q.style.transition = 'stroke-dashoffset .26s linear'; q.style.strokeDashoffset = flowOff[0]; }
 }
@@ -1282,8 +1335,8 @@ function drawHealth() {
 $('htab').addEventListener('click', e => { const i = e.target.dataset?.i; if (i != null) { if (lv?.rpm > 60) flash('Stop the engine before opening it up'); else tell({ do: 'rebuild', i: +i }); } });
 $('reb').onclick = () => { if (lv?.rpm > 60 && !lv.seized) flash('Stop the engine before opening it up'); else tell({ do: 'rebuild' }); };
 $('comp').onclick = () => { if (lv?.rpm > 60) flash('Stop the engine before testing'); else { wake(); tell({ do: 'comp' }); } };
-for (const k of ['pipes', 'health', 'cK']) io.observe($(k));
-const dyR = new ResizeObserver(() => { if (S.mode === 'sim') drawDyno(); }); dyR.observe($('cK'));
+for (const k of ['pipes', 'health', 'cK', 'cL']) io.observe($(k));
+const dyR = new ResizeObserver(() => { if (S.mode === 'sim') { drawDyno(); drawResp(); } }); dyR.observe($('cK'));
 window.claude?.hot?.snapshot?.(pack);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
 }</script>
