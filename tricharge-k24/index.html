@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>K24/K20 Frankenbuild Simulator</title>
+<title>K24 Tri-Charge Engine Sim</title>
 <style>
   :root {
     --bg-dark: #0a0c10;
@@ -345,6 +345,22 @@
   .findings { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; font-size: 0.82rem; line-height: 1.45; }
   .findings li { background: #10151f; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; }
   .findings .bad b { color: #ff8a9a; } .findings .warn b { color: var(--accent-yellow); } .findings .good b { color: var(--accent-green); }
+  .gear-num { font-size: 2.3rem; }
+  .gear-display-box .speed-label { font-size: 0.78rem; }
+  .seq-btn { font-size: 0.85rem; } .seq-btn.go { background: #8f3b00; border-color: #ff8a3d; }
+  .keys { font-size: 0.72rem; line-height: 1.5; color: #93a5bb; margin-top: 8px; }
+  .supply { display: grid; grid-template-columns: 78px 1fr 58px; gap: 8px; align-items: center; font-size: 0.72rem; font-family: var(--font-mono); margin-bottom: 6px; }
+  .supply span:last-child { text-align: right; }
+  .supply-fill { height: 100%; background: #5f9fd6; } .supply-fill.wmi { background: #4fc3a1; }
+  .trans-row .hdr-btn { padding: 9px 4px; font-size: 0.7rem; }
+  .status-line { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 8px 10px; background: #06080c; border: 1px solid #222b3a; border-radius: 4px; font-family: var(--font-mono); font-size: 0.75rem; }
+  .status-line span { color: #93a5bb; } .status-line strong { text-align: right; }
+  .panic { width: 100%; margin-top: 8px; padding: 11px; border-radius: 4px; border: 1px solid #ff5270; background: #7a1023; color: #fff; font-weight: 700; font-size: 0.75rem; cursor: pointer; }
+  #btnPurge { touch-action: none; }
+  .line.live { stroke: #ff9a4d; }
+  .fx { animation: drift 0.35s infinite alternate ease-in-out; }
+  @keyframes drift { from { transform: translateY(-2px); } to { transform: translateY(3px); } }
+  @media (prefers-reduced-motion: reduce) { .fx { animation: none; } }
   @media (max-width: 1250px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @media (max-width: 960px) { .svg-container { overflow-x: auto; aspect-ratio: auto; } .svg-container > svg { min-width: 760px; height: auto; } .set-row { min-height: 40px; } }
 </style>
@@ -353,7 +369,7 @@
 
 <header>
   <div class="title-block">
-    <h1>K24/K20 Frankenbuild Simulator</h1>
+    <h1>K24 Tri-Charge Engine Sim</h1>
     <span id="setupName"></span>
   </div>
   <div class="tune-switch-container">
@@ -363,19 +379,20 @@
     <button class="hdr-btn" id="btnExport">Export</button>
     <label class="file-btn">Import<input type="file" id="fileImport" accept=".json,application/json" aria-label="Import a setup file"></label>
     <button class="hdr-btn" id="btnUnits">US UNITS</button>
-    <button class="reset-btn" id="btnReset">↺ RESET CAR</button>
+    <button class="reset-btn" id="btnReset">↺ RESET ENGINE</button>
   </div>
 </header>
 
 <div class="main-layout">
   <div class="telemetry-pane">
     <div class="card">
-      <div class="card-title"><span>Transmission</span><span style="color:var(--accent-blue)">8HP RATIOS</span></div>
+      <div class="card-title"><span>Engine stand</span><span style="color:var(--accent-blue)">K24 / K20 HEAD</span></div>
       <div class="drivetrain-grid">
         <div class="gear-display-box">
-          <div class="gear-label">GEAR</div>
-          <div class="gear-num" id="uiGear">1</div>
-          <div class="speed-label" id="uiSpeed">0 MPH</div>
+          <div class="gear-label">POWER</div>
+          <div class="gear-num" id="uiPower">0</div>
+          <div class="gear-label" id="uiPowerUnit">HP</div>
+          <div class="speed-label" id="uiTorque">0</div>
         </div>
         <div class="analog-tach-container">
           <svg class="tach-svg" viewBox="0 0 200 158" role="img" aria-label="Tachometer">
@@ -403,37 +420,31 @@
         </div>
       </div>
       <div class="sequential-controls">
-        <button class="seq-btn" data-shift="-1">[ - ] DOWN</button>
-        <button class="seq-btn" data-shift="1">[ + ] UP</button>
+        <button class="seq-btn" id="btnEngine"></button>
+        <button class="seq-btn go" id="btnPull"></button>
       </div>
-      <div class="trans-row"><button class="hdr-btn" id="btnAuto" aria-pressed="false">AUTO SHIFT: OFF</button></div>
+      <div class="status-line"><span>STATUS</span><strong id="uiStateMsg"></strong></div>
     </div>
 
-    <!-- Pedals / Inputs -->
     <div class="card">
-      <div class="card-title">Driver Controls</div>
+      <div class="card-title">Controls</div>
       <div class="pedal-box">
-        <div class="pedal-row">
-          <span>THROTTLE</span>
-          <input type="range" id="sliderThrottle" aria-label="Throttle" min="0" max="100" value="0">
-          <span id="uiThrottleVal">0%</span>
-        </div>
-        <div class="pedal-row">
-          <span>FOOT BRAKE</span>
-          <input type="range" id="sliderBrake" aria-label="Brake" min="0" max="100" value="0">
-          <span id="uiBrakeVal">0%</span>
-        </div>
-        <div class="pedal-row">
-          <span>CLUTCH</span>
-          <input type="range" id="sliderClutch" aria-label="Clutch" min="0" max="100" value="0">
-          <span id="uiClutchVal">0%</span>
-        </div>
+        <div class="pedal-row"><span>THROTTLE</span><input type="range" id="sliderThrottle" aria-label="Throttle" min="0" max="100" value="0"><span id="uiThrottleVal">0%</span></div>
+        <div class="pedal-row"><span>HOLD RPM</span><input type="range" id="sliderHold" aria-label="Hold rpm" min="1500" max="8900" step="50" value="4000"><span id="uiHoldVal"></span></div>
       </div>
-      <div style="font-size:0.68rem; color:var(--text-dim); margin-top:6px;">
-        <strong>Hotkeys:</strong> [W] Gas | [S] Brake | [Space] Clutch | [E] Up-Shift | [Q] Down-Shift<br><strong>Launch:</strong> hold brake + gas in 1st, then let off the brake
-      </div>
+      <div class="trans-row"><button class="hdr-btn" id="btnFree">FREE REV</button><button class="hdr-btn" id="btnHoldRpm">HOLD RPM ON BRAKE</button></div>
+      <div class="keys"><strong>Keys:</strong> [W] throttle | [Q] / [E] hold rpm | [F] free or hold | [R] pull | [M] mist | [P] purge</div>
     </div>
 
+    <div class="card">
+      <div class="card-title"><span>Bottles and tanks</span></div>
+      <div class="supply"><span>CO2 15 lb</span><div class="meter-bar"><div class="supply-fill" id="btl0"></div></div><span id="btlVal0"></span></div>
+      <div class="supply"><span>CO2 15 lb</span><div class="meter-bar"><div class="supply-fill" id="btl1"></div></div><span id="btlVal1"></span></div>
+      <div class="supply"><span>CO2 10 lb</span><div class="meter-bar"><div class="supply-fill" id="btl2"></div></div><span id="btlVal2"></span></div>
+      <div class="supply"><span>Water-meth</span><div class="meter-bar"><div class="supply-fill wmi" id="wmiBar"></div></div><span id="wmiVal"></span></div>
+      <div class="trans-row"><button class="hdr-btn" id="btnMist"></button><button class="hdr-btn" id="btnPurge">HOLD TO PURGE</button><button class="hdr-btn" id="btnRefill">REFILL</button></div>
+      <button class="panic" id="btnPanic">PANIC PULL: DUMP CO2 INTO THE BAY</button>
+    </div>
 
     <div class="card">
       <div class="card-title">Boost Stages</div>
@@ -448,12 +459,10 @@
     <div class="card">
       <div class="card-title">Telemetry</div>
       <div class="diag-list">
-        <div class="diag-item"><span style="color:var(--text-dim)">Power</span><strong id="uiHp"></strong></div>
-        <div class="diag-item"><span style="color:var(--text-dim)">Torque</span><strong id="uiTorque"></strong></div>
-        <div class="diag-item"><span style="color:var(--text-dim)">Peak power</span><strong id="uiPeak"></strong></div>
-        <div class="diag-item"><span style="color:var(--text-dim)">0-60 mph</span><strong id="ui060">--</strong></div>
-        <div class="diag-item"><span style="color:var(--text-dim)">1/4 mile</span><strong id="uiQuarter">--</strong></div>
-        <div class="diag-item"><span style="color:var(--text-dim)">Status</span><strong id="uiStateMsg"></strong></div>
+        <div class="diag-item"><span style="color:var(--text-dim)">Peak on the brake</span><strong id="uiPeak"></strong></div>
+        <div class="diag-item"><span style="color:var(--text-dim)">Last pull</span><strong id="uiLast">--</strong></div>
+        <div class="diag-item"><span style="color:var(--text-dim)">Blower drive cost</span><strong id="uiBlower"></strong></div>
+        <div class="diag-item"><span style="color:var(--text-dim)">IC-2 core temp</span><strong id="uiCore"></strong></div>
       </div>
     </div>
   </div>
@@ -482,6 +491,7 @@
         <defs>
           <linearGradient id="gradIntercooler" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#0d2847"/><stop offset="50%" stop-color="#164375"/><stop offset="100%" stop-color="#0d2847"/></linearGradient>
           <linearGradient id="gradEngine" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#2a1215"/><stop offset="50%" stop-color="#421a1f"/><stop offset="100%" stop-color="#2a1215"/></linearGradient>
+          <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="16"/></filter>
         </defs>
         <!-- Pipes -->
         <path class="pipe-bg" d="M 40,110 L 830,110 L 830,330 L 620,330" />
@@ -573,12 +583,25 @@
           <polygon points="0,5 25,0 25,30 0,25" fill="#14261f" stroke="#2ebd85" stroke-width="2" />
           <text x="-45" y="42" class="component-sub" style="fill:#5ee6ad">STREET TIP</text>
         </g>
+        <!-- CO2 bottles, mist bar, purge and WMI -->
+        <path d="M 508,180 H 722 V 284" fill="none" stroke="#5b7391" stroke-width="2.5" />
+        <path d="M 508,180 H 492" stroke="#5b7391" stroke-width="2.5" />
+        <g transform="translate(530, 202)"><rect width="22" height="66" rx="9" fill="#0f1622" stroke="#8fb4d9" stroke-width="1.5"/><g transform="translate(3, 63)"><g id="btlFill0"><rect y="-60" width="16" height="60" rx="6" fill="#5f9fd6" opacity="0.75"/></g></g><line x1="11" x2="11" y1="0" y2="-22" stroke="#5b7391" stroke-width="2.5"/></g><g transform="translate(562, 202)"><rect width="22" height="66" rx="9" fill="#0f1622" stroke="#8fb4d9" stroke-width="1.5"/><g transform="translate(3, 63)"><g id="btlFill1"><rect y="-60" width="16" height="60" rx="6" fill="#5f9fd6" opacity="0.75"/></g></g><line x1="11" x2="11" y1="0" y2="-22" stroke="#5b7391" stroke-width="2.5"/></g><g transform="translate(594, 216)"><rect width="22" height="52" rx="9" fill="#0f1622" stroke="#8fb4d9" stroke-width="1.5"/><g transform="translate(3, 49)"><g id="btlFill2"><rect y="-46" width="16" height="46" rx="6" fill="#5f9fd6" opacity="0.75"/></g></g><line x1="11" x2="11" y1="0" y2="-36" stroke="#5b7391" stroke-width="2.5"/></g>
+        <text x="573" y="281" text-anchor="middle" class="component-sub">CO2 15 + 15 + 10 LB</text>
+        <text x="497" y="198" text-anchor="middle" class="component-sub">PURGE</text>
+        <line x1="688" x2="756" y1="286" y2="286" stroke="#a9d4ff" stroke-width="4" stroke-dasharray="6 3" />
+        <text x="764" y="283" class="component-sub">MIST</text>
+        <g id="mistFx" class="fx" style="display:none" fill="#d9efff"><circle cx="692" cy="300" r="6" opacity="0.28"/><circle cx="702" cy="317" r="6" opacity="0.36000000000000004"/><circle cx="712" cy="334" r="6" opacity="0.44000000000000006"/><circle cx="722" cy="313" r="6" opacity="0.28"/><circle cx="732" cy="330" r="6" opacity="0.36000000000000004"/><circle cx="742" cy="309" r="6" opacity="0.44000000000000006"/><circle cx="752" cy="326" r="6" opacity="0.28"/><circle cx="762" cy="305" r="6" opacity="0.36000000000000004"/></g>
+        <g id="plumeFx" style="display:none"><g class="fx" fill="#e6f4ff"><ellipse cx="474" cy="180" rx="20" ry="8" opacity="0.8"/><ellipse cx="446" cy="178" rx="24" ry="14" opacity="0.5"/><ellipse cx="410" cy="174" rx="30" ry="21" opacity="0.3"/><ellipse cx="368" cy="170" rx="34" ry="26" opacity="0.15"/></g></g>
+        <g id="wmiNozzle"><path d="M 650,300 V 322" stroke="#7ee0c2" stroke-width="4" /><text x="650" y="294" text-anchor="middle" class="component-sub" style="fill:#9fecd5">WMI</text></g>
+        <g id="wmiFx" class="fx" style="display:none" fill="#7ee0c2"><circle cx="645" cy="328" r="4" opacity="0.8"/><circle cx="636" cy="332" r="5" opacity="0.5"/><circle cx="626" cy="329" r="5" opacity="0.35"/></g>
         <g id="nodes"></g>
+        <g id="fogFx" opacity="0" pointer-events="none" filter="url(#soft)" fill="#e9f5ff"><ellipse cx="545" cy="400" rx="150" ry="95"/><ellipse cx="700" cy="440" rx="150" ry="80"/><ellipse cx="800" cy="330" rx="110" ry="80"/><ellipse cx="600" cy="500" rx="190" ry="60"/></g>
         <g>
           <text x="20" y="252" class="component-title" style="fill:#c7d5e8" id="miniTitle"></text>
-          <text x="20" y="268" class="component-sub">Line = dyno pull, dot = you right now</text>
+          <text x="20" y="268" class="component-sub">Blue = expected, orange = your last live pull, dot = right now</text>
           <g id="miniGrid"></g>
-          <path id="miniHeld" class="line held" /><path id="miniNow" class="line now" />
+          <path id="miniHeld" class="line held" /><path id="miniNow" class="line now" /><path id="miniLive" class="line live" />
           <circle id="miniDot" r="5" fill="#fff" stroke="#0c1018" stroke-width="2" />
         </g>
       </svg>
@@ -625,11 +648,21 @@
    PARTS CATALOG
    ============================================================ */
 const FUELS = {
-  p93:  { name: '93 pump',     octane: 93,  stoich: 14.1, mjPerKgAir: 2.96, density: 0.745, cooling: 0.00, rich: 0.80 },
-  e85:  { name: 'E85',         octane: 108, stoich: 9.8,  mjPerKgAir: 2.98, density: 0.785, cooling: 0.03, rich: 0.80 },
-  c16:  { name: 'C16 race gas',octane: 117, stoich: 14.8, mjPerKgAir: 2.95, density: 0.735, cooling: 0.00, rich: 0.80 },
-  m100: { name: 'Methanol',    octane: 115, stoich: 6.45, mjPerKgAir: 3.09, density: 0.792, cooling: 0.07, rich: 0.76 }
+  flex: { name: 'Flex fuel (pick the ethanol)' },
+  c16:  { name: 'C16 race gas', octane: 117, stoich: 14.8, mjPerKgAir: 2.95, density: 0.735, cooling: 0.00, rich: 0.80 },
+  m100: { name: 'Methanol',     octane: 115, stoich: 6.45, mjPerKgAir: 3.09, density: 0.792, cooling: 0.07, rich: 0.76 }
 };
+// Flex blends slide between 93 pump gas and E85
+const GAS = { octane: 93, stoich: 14.7, mjPerKgAir: 2.96, density: 0.745, cooling: 0, rich: 0.80 };
+const E85 = { octane: 108, stoich: 9.8, mjPerKgAir: 2.98, density: 0.785, cooling: 0.03, rich: 0.80 };
+function fuelOf(c) {
+  if (c.fuel !== 'flex') return FUELS[c.fuel];
+  const x = c.ethanol / 85, out = {};
+  for (const k in GAS) out[k] = GAS[k] + (E85[k] - GAS[k]) * x;
+  out.octane = 93 + 15 * Math.pow(x, 0.7);          // the first splash of ethanol helps the most
+  return out;
+}
+const fuelLabel = (c) => c.fuel === 'flex' ? 'E' + c.ethanol : FUELS[c.fuel].name;
 // Volumetric efficiency shape for each VTEC lobe: peak VE and the rpm it lands at
 const CAMS = {
   street: { name: 'K20 Type-R cams',  lo: [1.02, 4300], hi: [1.12, 7300] },
@@ -642,6 +675,8 @@ const BOOSTERS = {
   roots:  { name: 'Roots / TVS',  family: 'pd',    eff: 0.60, seal: 0.93, leak: 0.09, size: 2.3, pulley: 1.3 },
   centri: { name: 'Centrifugal',  family: 'wheel', size: 72, pulley: 27 },
   turbo:  { name: 'Turbo',        family: 'turbo', size: 88, ar: 1.0, motorKw: 0 },
+  // BorgWarner EFR 9280: 91 mm exducer, 73.7 mm inducer, 80 mm Gamma-Ti turbine, 110 lb/min, 117k rpm max
+  efr9280:{ name: 'EFR 9280',     family: 'turbo', size: 91, ar: 1.05, motorKw: 0, fixed: true, flow: 0.776, tip: 557, light: 0.75 },
   eturbo: { name: 'E-turbo',      family: 'turbo', size: 88, ar: 1.0, motorKw: 14 }
 };
 const COOLERS = {
@@ -650,11 +685,6 @@ const COOLERS = {
   water:{ name: 'Air-to-water' },
   ice:  { name: 'Air-to-water, iced' }
 };
-const TIRES = { street: { name: 'Street', mu: 1.0 }, semi: { name: 'Semi-slick', mu: 1.2 }, radial: { name: 'Drag radial', mu: 1.5 }, slick: { name: 'Slicks, prepped track', mu: 1.9 } };
-const DRIVES = { fwd: 'FWD', rwd: 'RWD', awd: 'AWD' };
-// 8HP ratio set
-const GEARS = { '-1': -3.80, 0: 0, 1: 4.71, 2: 3.14, 3: 2.10, 4: 1.67, 5: 1.29, 6: 1.00, 7: 0.84, 8: 0.67 };
-
 const RPM_AXIS = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000];
 const MAP_AXIS = [40, 70, 100, 150, 200, 250, 300, 400];     // kPa absolute
 
@@ -663,48 +693,49 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const ramp = (v, lo, hi) => clamp((v - lo) / (hi - lo), 0, 1);
 const ease = (cur, target, tau, dt) => cur + (target - cur) * (1 - Math.exp(-dt / tau));
 
-const R_AIR = 287, CP = 1005, G = 9.81, ATM = 101325, PSI = 6894.76, RADS = Math.PI / 30;
-const TIP_LIMIT = 580;            // m/s, about where a billet wheel is on borrowed time
+const R_AIR = 287, CP = 1005, ATM = 101325, PSI = 6894.76, RADS = Math.PI / 30;
+const LB = 0.45359;
+const tipLimit = (type) => BOOSTERS[type].tip || 580;   // m/s, about where a billet wheel is on borrowed time
 const PISTON_LIMIT = 30;          // m/s mean, already past what most built engines see
 
 /* ============================================================
    SETUPS
    ============================================================ */
-const slot = (type, o = {}) => ({ type, size: BOOSTERS[type].size || 0, pulley: BOOSTERS[type].pulley || 1, ar: 1.0, from: 900, to: 11000, psiLo: 15, psiHi: 15, ...o });
+const slot = (type, o = {}) => ({ type, size: BOOSTERS[type].size || 0, pulley: BOOSTERS[type].pulley || 1, ar: BOOSTERS[type].ar || 1, from: 900, to: 11000, psiLo: 15, psiHi: 15, ...o });
 const BASE = {
   block: { bore: 87, stroke: 99, cr: 10.0 },
-  cam: 'race', fuel: 'e85', injectors: 2600,
+  cam: 'race', fuel: 'flex', ethanol: 85, injectors: 2200,
   slots: [slot('none'), slot('none'), slot('none')],
-  coolers: [{ type: 'water', size: 1.0 }, { type: 'water', size: 1.5 }],
+  coolers: [{ type: 'water', size: 1.0 }, { type: 'air', size: 1.5 }],
   exhaust: 'race',
-  ecu: { redline: 9000, vtec: 4600, launch: 4500, tc: true, knock: true },
-  chassis: { mass: 1250, drive: 'rwd', tire: 'radial', final: 3.55, cda: 0.67, cla: 0.3 },
-  env: { temp: 25, alt: 0 }
+  ecu: { redline: 9000, vtec: 4600, knock: true, tunedEthanol: 85 },
+  wmi: { on: false, pct: 15, meth: 50, psi: 12 },
+  co2: { auto: false, flow: 0.3, psi: 15 },
+  env: { temp: 25, alt: 0, fan: 20 }
 };
-const preset = (name, o) => ({ ...clone(BASE), ...o, name, ecu: { ...BASE.ecu, ...(o.ecu || {}) }, chassis: { ...BASE.chassis, ...(o.chassis || {}) } });
+const merge = (a, b) => { for (const k in b) a[k] = b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) ? merge(a[k] || {}, b[k]) : b[k]; return a; };
+const preset = (name, o) => merge(clone(BASE), { ...o, name });
+const screw = (o) => slot('screw', { from: 900, to: 3500, psiLo: 14, psiHi: 14, ...o });
 const PRESETS = {
-  race: preset('Race: tri-charge', {
-    slots: [slot('screw', { from: 900, to: 3500, psiLo: 16, psiHi: 16 }),
-            slot('centri', { from: 3500, to: 5500, psiLo: 16, psiHi: 26 }),
-            slot('turbo', { size: 98, from: 5500, psiLo: 26, psiHi: 40 })] }),
-  street: preset('Street: dual super', {
-    exhaust: 'street', cam: 'street', fuel: 'p93', injectors: 1700,
-    block: { bore: 87, stroke: 99, cr: 9.0 },
-    slots: [slot('screw', { from: 900, to: 5200, psiLo: 12, psiHi: 12 }),
-            slot('centri', { size: 85, pulley: 13, from: 5200, psiLo: 12, psiHi: 20 }), slot('none')],
-    chassis: { tire: 'semi' } }),
-  na: preset('All motor (NA)', {
-    block: { bore: 87, stroke: 99, cr: 13.0 }, fuel: 'c16', injectors: 750,
-    coolers: [{ type: 'none', size: 1 }, { type: 'none', size: 1 }], chassis: { tire: 'semi', mass: 1150 } }),
-  compound: preset('Compound: screw + turbo', {
-    slots: [slot('screw', { from: 900, to: 5500, psiLo: 12, psiHi: 8 }), slot('none'),
-            slot('turbo', { from: 2500, psiLo: 20, psiHi: 34 })] })
+  writeup: preset('Write-up build: 850 hp', {
+    slots: [screw(), slot('centri', { from: 3500, to: 5500, psiLo: 14, psiHi: 20 }), slot('efr9280', { from: 5500, psiLo: 20, psiHi: 25.5 })],
+    wmi: { on: true }, co2: { auto: true } }),
+  street: preset('Write-up build on pump gas, supers only', {
+    exhaust: 'street', ethanol: 10,
+    slots: [screw({ to: 5200, psiLo: 10, psiHi: 10 }), slot('centri', { size: 85, pulley: 13, from: 5200, psiLo: 10, psiHi: 18 }), slot('efr9280', { from: 5500, psiLo: 20, psiHi: 26 })],
+    wmi: { on: true, psi: 8 } }),
+  send: preset('Write-up build, everything turned up', {
+    slots: [screw({ psiLo: 16, psiHi: 16 }), slot('centri', { from: 3500, to: 5500, psiLo: 16, psiHi: 26 }), slot('efr9280', { from: 5500, psiLo: 26, psiHi: 36 })],
+    injectors: 2800, wmi: { on: true, pct: 20 }, co2: { auto: true } }),
+  na: preset('All motor (NA)', { block: { cr: 13.0 }, fuel: 'c16', injectors: 750, coolers: [{ type: 'none', size: 1 }, { type: 'none', size: 1 }] }),
+  compound: preset('Compound: screw feeding the EFR', {
+    slots: [screw({ to: 5500, psiLo: 12, psiHi: 8 }), slot('none'), slot('efr9280', { from: 2500, psiLo: 16, psiHi: 26 })], wmi: { on: true } })
 };
 
 /* ============================================================
    ENGINE PHYSICS
-   One step of the whole air path at a given rpm. The car and the dyno
-   both call this, so what the dyno draws is what you drive.
+   One step of the whole air path at a given rpm. The live engine
+   and the dyno chart both call this, so they always agree.
    ============================================================ */
 const displacementM3 = (c) => 4 * Math.PI / 4 * Math.pow(c.block.bore / 1000, 2) * c.block.stroke / 1000;
 const pistonSpeed = (c, rpm) => 2 * c.block.stroke / 1000 * rpm / 60;
@@ -733,25 +764,29 @@ function volumetricEff(c, rpm, highCam, vtc) {
 // Best-torque spark and the spark where it starts to knock, degrees BTDC. rho = charge density vs. normal air.
 const bestSpark = (rpm, rho) => 17 + 0.0014 * rpm - 5 * Math.log(Math.max(0.25, rho));
 const knockSpark = (c, rpm, rho, iatC, lambda) =>
-  28 + (FUELS[c.fuel].octane - 93) - 24 * Math.log(Math.max(0.25, rho)) - 2.6 * (c.block.cr - 11)
+  28 + (fuelOf(c).octane - 93) - 24 * Math.log(Math.max(0.25, rho)) - 2.6 * (c.block.cr - 11)
   - 0.25 * (iatC - 35) + 0.001 * (rpm - 3000) + 25 * (0.9 - lambda);
+
+const wetBonus = (ratio) => Math.min(12, 300 * ratio);       // degrees of extra knock margin from water-meth
+// Flex sensor: less ethanol in the tank than the map was tuned on means less timing
+const flexTrim = (c) => c.fuel !== 'flex' ? 0 : Math.min(0, fuelOf(c).octane - fuelOf({ fuel: 'flex', ethanol: c.ecu.tunedEthanol }).octane);
 
 function newEngine(c) {
   const amb = c.env.temp + 273.15;
   return {
     map: 40000, mdot: 0.005, trim: 1, highCam: false, retard: 0,
     slots: c.slots.map(() => ({ on: false, engage: 0, pr: 1, speed: 0, surge: false, choke: false, tip: 0, rpm: 0 })),
-    tank: c.coolers.map(k => k.type === 'ice' ? 276 : amb),
+    tank: c.coolers.map(k => k.type === 'ice' ? 276 : amb), fuelKg: 0, wmiKg: 0, wmiOk: true, co2Ok: true, mistOn: false,
     nodes: [0, 1, 2, 3, 4].map(() => ({ p: ATM, t: amb })),
     p3: ATM, egt: 600, iat: c.env.temp, lambda: 1, spark: 15, knock: 0, duty: 0, ve: 0.8, torque: 0, scNm: 0, vtc: 20
   };
 }
 
-function wheelMap(st, dia, mdot, p1, t1) {
+function wheelMap(st, dia, mdot, p1, t1, flowAt520 = 0.95) {
   // Generic compressor map scaled by wheel size. x = flow as a share of choke flow.
   const tip = Math.PI * dia / 1000 * st.rpm / 60;
   const flow = mdot * (ATM / p1) * Math.sqrt(t1 / 298);
-  const chokeFlow = 0.95 * Math.pow(dia / 91, 2) * Math.max(0.15, tip / 520);
+  const chokeFlow = flowAt520 * Math.pow(dia / 91, 2) * Math.max(0.15, tip / 520);
   const x = flow / chokeFlow;
   const work = 0.70 * (1 - 0.18 * x * x) * (x > 1 ? Math.max(0.05, 1 - 3 * (x - 1)) : 1) * tip * tip;
   const eff = clamp(0.78 * (1 - 1.1 * Math.pow(x - 0.6, 2)), 0.35, 0.78);
@@ -759,12 +794,19 @@ function wheelMap(st, dia, mdot, p1, t1) {
   return { pr: Math.pow(1 + eff * work / (CP * t1), 3.5), eff };
 }
 
-function stepEngine(E, c, rpm, throttle, cut, airspeed, dt) {
-  const amb = c.env.temp + 273.15, pAmb = ambientPa(c), Vd = displacementM3(c), fuel = FUELS[c.fuel];
+// env.mist: true/false forces the CO2 spray, undefined leaves it to the ECU. env.co2Air: share of CO2 in the air it breathes.
+function stepEngine(E, c, rpm, throttle, cut, dt, env = {}) {
+  const amb = c.env.temp + 273.15, pAmb = ambientPa(c), Vd = displacementM3(c), fuel = fuelOf(c);
   const redline = c.ecu.redline, w = Math.max(rpm, 300) * RADS;
   const kpa = E.map / 1000;
   E.highCam = rpm > c.ecu.vtec - (E.highCam ? 150 : 0);
   E.vtc = lookup(c.maps.vtc, rpm, kpa);
+
+  const gauge = (E.map - pAmb) / PSI;
+  E.mistOn = E.co2Ok && (env.mist === undefined ? c.co2.auto && throttle > 0.5 && gauge > c.co2.psi : env.mist);
+  // Out of water-meth? The ECU drops to a safe boost and pulls timing.
+  const wmiFail = c.wmi.on && !E.wmiOk;
+  E.failsafe = wmiFail && gauge > 3;
 
   // --- Air path: slot 1 > IC-1 > slot 2 > slot 3 > IC-2 > throttle ---
   let p = pAmb * 0.99, t = amb, shaftW = 0, node = 0;
@@ -773,14 +815,13 @@ function stepEngine(E, c, rpm, throttle, cut, airspeed, dt) {
   const cool = (k) => {
     const ic = c.coolers[k];
     if (ic.type !== 'none') {
-      const ntu = ic.size * 1.7 * Math.sqrt(0.5 / Math.max(E.mdot, 0.05)) * (ic.type === 'air' ? 0.45 + 0.4 * ramp(airspeed, 0, 30) : 1);
-      const sink = ic.type === 'air' ? amb : E.tank[k];
-      const drop = (1 - Math.exp(-ntu)) * (t - sink);
-      if (ic.type !== 'air') {
-        // 25 kg of water that soaks up the heat, and a radiator that slowly gives it back
-        const reject = 150 * (0.3 + ramp(airspeed, 0, 40)) * (E.tank[k] - amb) * (ic.type === 'ice' ? 0 : 1);
-        E.tank[k] += (E.mdot * CP * drop - reject) / (25 * 4186) * dt;
-      }
+      const ntu = ic.size * 1.7 * Math.sqrt(0.5 / Math.max(E.mdot, 0.05));
+      const drop = (1 - Math.exp(-ntu)) * (t - E.tank[k]);
+      // Air-to-air: about 8 kg of aluminum with a fan on it. Water: 25 kg of water and a small radiator.
+      const mass = ic.type === 'air' ? 7000 : 25 * 4186;
+      const shed = ic.type === 'ice' ? 0 : ic.type === 'air' ? ic.size * (400 + 60 * c.env.fan) : 1500 + 100 * c.env.fan;
+      const mistW = k === 1 && E.mistOn ? c.co2.flow * LB * 300e3 * 0.5 : 0;      // half the spray's cooling lands on the core
+      E.tank[k] = Math.max(220, E.tank[k] + (E.mdot * CP * drop - shed * (E.tank[k] - amb) - mistW) / mass * dt);
       t -= drop;
       p *= 1 - 0.03 * Math.pow(E.mdot / 0.8, 2);
     }
@@ -794,7 +835,7 @@ function stepEngine(E, c, rpm, throttle, cut, airspeed, dt) {
     st.on = usable && rpm >= s.from - (st.on ? 100 : 0) && rpm < s.to - (st.on ? 0 : 100);
     st.engage = ease(st.engage, st.on ? 1 : 0, 0.05, dt);
     const along = clamp((rpm - s.from) / Math.max(500, Math.min(s.to, redline) - s.from), 0, 1);
-    const want = E.trim * (1 + (throttle < 0.05 ? 0 : (s.psiLo + (s.psiHi - s.psiLo) * along) * PSI / ATM * Math.pow(throttle, 1.2)));
+    const want = E.trim * (1 + (throttle < 0.05 ? 0 : (s.psiLo + (s.psiHi - s.psiLo) * along) * (wmiFail ? 0.6 : 1) * PSI / ATM * Math.pow(throttle, 1.2)));
     let pr = 1, eff = 0.7;
     if (kind.family === 'pd') {
       // Moves a fixed volume per turn. Boost is whatever piles up when the engine can't swallow it all.
@@ -811,11 +852,11 @@ function stepEngine(E, c, rpm, throttle, cut, airspeed, dt) {
       st.rpm = st.speed / RADS;
       // Bypassed turbos just recirculate a little air while they pre-spool
       const flow = Math.max(st.engage, 0.25) * E.mdot;
-      const m = wheelMap(st, s.size, flow, p, t);
+      const m = wheelMap(st, s.size, flow, p, t, kind.flow);
       pr = m.pr; eff = m.eff;
       st.load = flow * CP * t * (Math.pow(pr, 0.286) - 1) / eff;
       st.want = Math.max(want, throttle > 0.3 ? 1.6 : 1.15);
-      st.gate = clamp((st.want * 1.03 - pr) / (0.06 * st.want), 0, 1) * clamp((TIP_LIMIT - st.tip) / 15, 0, 1);
+      st.gate = clamp((st.want * 1.03 - pr) / (0.06 * st.want), 0, 1) * clamp((tipLimit(s.type) - st.tip) / 15, 0, 1);
     } else { st.rpm = 0; st.speed = 0; st.tip = 0; }
     // Only call it surge if it lasts; a blip during a handover is normal
     st.surgeT = st.on && st.tip && st.lowFlow && pr > 1.4 && throttle > 0.1 ? (st.surgeT || 0) + dt : 0;
@@ -832,6 +873,12 @@ function stepEngine(E, c, rpm, throttle, cut, airspeed, dt) {
   }
   E.nodes[4] = { p, t };
 
+  // --- Water-meth: sprayed in after IC-2. Part of it evaporates on the way in and chills the charge. ---
+  E.wmiKg = c.wmi.on && E.wmiOk && throttle > 0.2 ? c.wmi.pct / 100 * E.fuelKg * ramp(gauge, c.wmi.psi, c.wmi.psi + 6) : 0;
+  const meth = c.wmi.meth / 100, latent = meth * 1.1e6 + (1 - meth) * 2.26e6;
+  t = Math.max(Math.min(t, 278), t - E.wmiKg * latent * 0.35 / (E.mdot * CP));
+  const wet = E.wmiKg / E.mdot;
+
   // --- Throttle and manifold ---
   E.ve = volumetricEff(c, rpm, E.highCam, E.vtc) * (1 + fuel.cooling);
   const area = Math.pow(throttle, 1.8) + (throttle < 0.02 ? clamp(0.005 + (950 - rpm) * 3e-5, 0.0008, 0.02) : 0.005);   // idle valve
@@ -842,22 +889,24 @@ function stepEngine(E, c, rpm, throttle, cut, airspeed, dt) {
   E.trim = active && throttle > 0.3 ? ease(E.trim, Math.pow(clamp(ideal / (p * pass), 1, 1.15), 1 / active), 0.2, dt) : 1;
   E.iat = t - 273.15;
   const breathe = E.ve * (1 - 0.06 * clamp(E.p3 / E.map - 1, -0.6, 2.5));
-  const mdot = breathe * E.map * Vd / (R_AIR * t) * rpm / 120;
+  const mdot = breathe * E.map * Vd / (R_AIR * t) * rpm / 120 * (1 - 0.5 * wet);
   E.mdot = Math.max(0.0005, ease(E.mdot, mdot, 0.02, dt));
 
   // --- Fuel ---
   const overrun = throttle < 0.02 && rpm > 1600;
-  const firing = !cut && !overrun;
+  const co2Air = env.co2Air || 0;
+  const firing = !cut && !overrun && co2Air < 0.18;      // drown it in CO2 and the fire goes out
   const command = lookup(c.maps.lam, rpm, kpa);
-  const need = E.mdot / (command * fuel.stoich);                       // kg/s
+  const need = Math.max(0, E.mdot / command - E.wmiKg * meth * 6.45) / fuel.stoich;                       // kg/s
   const maxFuel = 4 * c.injectors / 60 / 1e6 * fuel.density * 1000;
+  E.fuelKg = firing ? E.mdot / (command * fuel.stoich) : 0;
   E.duty = firing ? need / maxFuel : 0;
   E.lambda = firing ? command * Math.max(1, E.duty / 0.98) : 1.8;      // out of injector = goes lean
 
   // --- Spark and knock ---
   const rho = breathe * E.map / ATM * 298 / t;
-  const best = bestSpark(rpm, rho), limit = knockSpark(c, rpm, rho, E.iat, E.lambda);
-  const asked = lookup(c.maps.ign, rpm, kpa);
+  const best = bestSpark(rpm, rho), limit = knockSpark(c, rpm, rho, E.iat, E.lambda) + wetBonus(wet);
+  const asked = lookup(c.maps.ign, rpm, kpa) + flexTrim(c) - (E.failsafe ? 7 : 0);
   E.spark = asked - E.retard;
   E.knock = firing ? Math.max(0, E.spark - limit) : 0;
   const pull = c.ecu.knock && firing ? clamp(asked - limit + 1, 0, 12) : 0;
@@ -868,7 +917,7 @@ function stepEngine(E, c, rpm, throttle, cut, airspeed, dt) {
   const sparkEff = clamp(1 - 0.0005 * Math.pow(E.spark - best, 2), 0.2, 1);
   const mixEff = clamp(1 - 2.2 * Math.pow(E.lambda - 0.88, 2) - (E.lambda > 1.15 ? (E.lambda - 1.15) * 3 : 0), 0, 1);
   const thermal = 0.755 * (1 - Math.pow(c.block.cr, -0.3)) * sparkEff * mixEff * (1 - Math.min(0.15, E.knock * 0.012));
-  const burnNm = firing ? E.mdot * fuel.mjPerKgAir * 1e6 * thermal / w : 0;
+  const burnNm = firing ? E.mdot * (1 - co2Air) * fuel.mjPerKgAir * 1e6 * thermal / w : 0;
   const sp = pistonSpeed(c, rpm);
   const perBar = 1e5 * Vd / (4 * Math.PI);
   const frictionNm = (0.5 + 0.05 * sp + 0.002 * sp * sp + 0.02 * burnNm / perBar) * perBar;
@@ -879,7 +928,7 @@ function stepEngine(E, c, rpm, throttle, cut, airspeed, dt) {
 
   // --- Exhaust and turbines ---
   const mEx = E.mdot * (1 + (firing ? 1 / (Math.max(0.5, E.lambda) * fuel.stoich) : 0));
-  const egtTarget = firing ? 640 + 0.026 * rpm + 9 * clamp(best - E.spark, -5, 25) - 450 * Math.max(0, 0.9 - E.lambda) + 90 * ramp(E.map / ATM, 0.4, 2) - fuel.cooling * 1200 : 350;
+  const egtTarget = firing ? 640 + 0.026 * rpm + 9 * clamp(best - E.spark, -5, 25) - 450 * Math.max(0, 0.9 - E.lambda) + 90 * ramp(E.map / ATM, 0.4, 2) - fuel.cooling * 1200 - wet * 1500 : 350;
   E.egt = ease(E.egt, egtTarget, 0.25, dt);
   const t3 = E.egt + 273.15;
   let pBack = pAmb * (1 + (c.exhaust === 'street' ? 0.35 : 0.10) * Math.pow(mEx / 0.8, 2));
@@ -892,7 +941,7 @@ function stepEngine(E, c, rpm, throttle, cut, airspeed, dt) {
     const pIn = Math.sqrt(pBack * pBack + Math.pow(through * Math.sqrt(t3) / capacity, 2));
     const turbineW = through * 1150 * t3 * 0.72 * (1 - Math.pow(pBack / pIn, 0.25));
     const motorW = kind.motorKw * 1000 * (throttle > 0.1 ? st.gate : 0);
-    const inertia = 1.5e-4 * Math.pow(s.size / 84, 5) * (kind.motorKw ? 1.15 : 1);
+    const inertia = 1.5e-4 * Math.pow(s.size / 84, 5) * (kind.motorKw ? 1.15 : kind.light || 1);
     const net = turbineW + motorW - st.load - 2e-6 * st.speed * st.speed;
     st.speed = Math.max(500, st.speed + net / (inertia * Math.max(st.speed, 1500)) * dt);
     pBack = pIn;
@@ -907,10 +956,10 @@ function stepEngine(E, c, rpm, throttle, cut, airspeed, dt) {
 function dynoPull(c) {
   const E = newEngine(c), dt = 1 / 240, out = [];
   let rpm = 1200, next = 1250;
-  for (let i = 0; i < 360; i++) stepEngine(E, c, rpm, 1, false, 15, dt);
+  for (let i = 0; i < 360; i++) stepEngine(E, c, rpm, 1, false, dt);
   while (rpm < c.ecu.redline) {
     rpm += 700 * dt;
-    stepEngine(E, c, rpm, 1, false, 15, dt);
+    stepEngine(E, c, rpm, 1, false, dt);
     if (rpm >= next) {
       out.push({ rpm: next, nm: E.torque, hp: E.torque * rpm * RADS / 745.7, boost: (E.map - ambientPa(c)) / PSI, iat: E.iat, margin: E.margin,
         knock: E.knock, retard: E.retard, duty: E.duty, lambda: E.lambda, egt: E.egt, map: E.map, p3: E.p3, tips: E.slots.map(s => s.on ? s.tip : 0),
@@ -929,11 +978,13 @@ function expectedIat(c, pull, kpa) {
   return near.length ? Math.max(...near.map(q => q.iat)) : c.env.temp + 5 + Math.max(0, kpa - 100) * 0.1;
 }
 function cellSpark(c, rpm, kpa, lambda, iat) {
-  const rho = volumetricEff(c, rpm, rpm > c.ecu.vtec, idealVtc(rpm)) * (1 + FUELS[c.fuel].cooling) * kpa / 101.3 * 298 / (iat + 273.15);
-  return { best: bestSpark(rpm, rho), limit: knockSpark(c, rpm, rho, iat, lambda) };
+  const rho = volumetricEff(c, rpm, rpm > c.ecu.vtec, idealVtc(rpm)) * (1 + fuelOf(c).cooling) * kpa / 101.3 * 298 / (iat + 273.15);
+  const wet = c.wmi.on ? c.wmi.pct / 100 / (lambda * fuelOf(c).stoich) * ramp((kpa * 1000 - ambientPa(c)) / PSI, c.wmi.psi, c.wmi.psi + 6) : 0;
+  return { best: bestSpark(rpm, rho), limit: knockSpark(c, rpm, rho, iat, lambda) + wetBonus(wet) };
 }
 function autoTune(c) {
-  const rich = FUELS[c.fuel].rich;
+  const rich = fuelOf(c).rich;
+  c.ecu.tunedEthanol = c.ethanol;
   c.maps = {
     lam: makeMap((r, k) => round(k <= 70 ? 1 : k <= 100 ? 0.88 : 0.88 - (0.88 - rich) * ramp(k, 100, 250), 0.01)),
     vtc: makeMap((r) => round(idealVtc(r), 1)),
@@ -950,149 +1001,132 @@ function autoTune(c) {
 }
 
 /* ============================================================
-   LIVE STATE
+   ENGINE STAND: the live engine, its load brake and its bottles
    ============================================================ */
-let cfg = null;                          // the setup you're driving and editing
-const IDLE = 950, STEP = 1 / 480, ENGINE_INERTIA = 0.16, WHEEL_INERTIA = 2.5, TIRE_R = 0.318;
-const CLUTCH_NM = 2200, SHIFT_TIME = 0.15, BRAKE_N = 16000, AIR_RHO = 1.225;
+let cfg = null;                          // the setup on the stand
+const IDLE = 950, STEP = 1 / 480, ENGINE_INERTIA = 0.16;
+const BRAKE_NM = 2500;                   // most torque the dyno can absorb
+const PULL_START = 2000, PULL_RATE = 700;
+const BOTTLES = [15, 15, 10];            // lb of CO2: two 15s and a 10
+const WMI_TANK_L = 8;
 
 const freshState = () => ({
-  eng: newEngine(cfg), rpm: IDLE, speedMps: 0, wheelMps: 0, spinning: false, accel: 0,
-  gear: 1, shiftTimer: 0, sinceShift: 9, throttle: 0, brake: 0, clutch: 0, tcMul: 1, launching: false,
+  eng: newEngine(cfg), rpm: IDLE, running: true, cranking: 0, throttle: 0,
+  load: 'free', holdRpm: 4000, brakeNm: 0, pull: null, trace: [], lastPull: null,
   hp: 0, peakHp: 0, fuelCut: false, notice: '', noticeTimer: 0, knockCount: 0,
-  run: { armed: true, active: false, t: 0, dist: 0, t60: null, tQuarter: null, trap: null },
+  mist: false, purge: false, bay: 0, dumping: false, plume: 0,
   angles: [0, 0, 0], spins: [0, 0, 0], turbineAngle: 0, intakeFlow: 0, exhaustFlow: 0
 });
 const STATE = {};
-const PREF = { auto: false, metric: false, keepTuned: true };
+const SUPPLY = { co2: [...BOTTLES], wmi: WMI_TANK_L };      // survives an engine reset
+const PREF = { metric: false, keepTuned: true };
+const co2Left = () => SUPPLY.co2.reduce((a, b) => a + b, 0);
+
+function say(msg, bad) { STATE.notice = msg; STATE.noticeBad = !!bad; STATE.noticeTimer = 1.8; }
+function drawCo2(lb) {                    // all three bottles share one manifold, so they drain together
+  const have = co2Left(), use = Math.min(have, lb);
+  if (have > 0) SUPPLY.co2 = SUPPLY.co2.map(b => Math.max(0, b - use * b / have));
+  if (co2Left() < 0.02) SUPPLY.co2 = [0, 0, 0];
+  return use;
+}
+
+/* ---------- Controls ---------- */
+function toggleEngine() {
+  if (STATE.running || STATE.cranking > 0) { STATE.running = false; STATE.cranking = 0; endPull(false); }
+  else STATE.cranking = 2.5;
+}
+function setLoad(mode) { STATE.load = mode; if (STATE.pull) endPull(false); }
+function setHold(rpm) { STATE.holdRpm = clamp(Math.round(rpm / 50) * 50, 1500, cfg.ecu.redline - 100); if (!STATE.pull) STATE.load = 'hold'; }
+function startPull() {
+  if (STATE.pull) return endPull(false);
+  if (!STATE.running) return say('START THE ENGINE FIRST', true);
+  STATE.pull = { target: PULL_START, settle: 1.0, backTo: STATE.load };
+  STATE.trace = []; STATE.peakHp = 0; STATE.knockCount = 0;
+}
+function endPull(done) {
+  if (!STATE.pull) return;
+  STATE.load = STATE.pull.backTo; STATE.pull = null;
+  if (done && STATE.trace.length) {
+    const best = STATE.trace.reduce((a, q) => q.hp > a.hp ? q : a);
+    STATE.lastPull = { hp: best.hp, rpm: best.rpm };
+  }
+  if (!keyOwned) STATE.throttle = 0;
+}
+function panicPull() {
+  if (co2Left() <= 0) return say('BOTTLES ARE EMPTY', true);
+  STATE.dumping = true;
+  say('PANIC PULL: CO2 INTO THE BAY', true);
+}
+function refill() { SUPPLY.co2 = [...BOTTLES]; SUPPLY.wmi = WMI_TANK_L; STATE.dumping = false; say('TANKS FILLED'); }
 
 /* ============================================================
-   GEARBOX
+   PHYSICS (fixed step)
    ============================================================ */
-const ratioOf = (gear) => GEARS[gear] * cfg.chassis.final;
-const rpmInGear = (gear) => STATE.speedMps / TIRE_R * ratioOf(gear) / RADS;
-function say(msg) { STATE.notice = msg; STATE.noticeTimer = 1.4; }
-function gearIsSafe(gear) {
-  if (gear === 0 || Math.abs(STATE.speedMps) < 1.5) return true;
-  const rpm = rpmInGear(gear);            // negative = rolling the other way
-  return rpm > 0 && rpm <= cfg.ecu.redline;
-}
-function shiftSequential(direction) {
-  let next = STATE.gear + direction;
-  if (next > 8 || next < -1) return;
-  // Coming out of neutral on the move: grab the lowest gear that won't over-rev
-  if (STATE.gear === 0 && direction > 0) while (next < 8 && !gearIsSafe(next)) next++;
-  if (!gearIsSafe(next)) return say(rpmInGear(next) < 0 ? 'SHIFT BLOCKED: STOP FIRST' : 'SHIFT BLOCKED: OVER-REV');
-  STATE.gear = next;
-  STATE.sinceShift = 0;
-  STATE.shiftTimer = next === 0 ? 0 : SHIFT_TIME;
-}
-function autoShift() {
-  const S = STATE;
-  if (!PREF.auto || S.gear < 1 || S.sinceShift < 0.45 || S.launching || S.clutch > 0.3) return;
-  const up = 2600 + (cfg.ecu.redline - 250 - 2600) * Math.pow(S.throttle, 0.8);
-  if (S.rpm > up && rpmInGear(S.gear) > up * 0.8 && S.gear < 8) shiftSequential(1);
-  else if (S.gear > 1 && rpmInGear(S.gear - 1) < up * 0.75) shiftSequential(-1);
-}
+function stepStand(dt) {
+  const S = STATE, E = S.eng, redline = cfg.ecu.redline;
 
-/* ============================================================
-   CAR PHYSICS (fixed step)
-   ============================================================ */
-function drivenLoadN() {
-  const ch = cfg.chassis, g = clamp(STATE.accel / G, -1.5, 2);
-  const share = ch.drive === 'awd' ? 1 : ch.drive === 'rwd' ? clamp(0.47 + 0.21 * g, 0.15, 1) : clamp(0.61 - 0.21 * g, 0.15, 1);
-  return share * (ch.mass * G + 0.5 * AIR_RHO * ch.cla * STATE.speedMps * STATE.speedMps);
-}
+  // Dyno pull: wide open, settle at the start rpm, then let the brake walk it up to redline
+  let throttle = S.throttle;
+  if (S.pull) {
+    throttle = 1;
+    if (S.pull.settle > 0) { if (Math.abs(S.rpm - PULL_START) < 60) S.pull.settle -= dt; }
+    else S.pull.target += PULL_RATE * dt;
+  }
 
-function stepPhysics(dt) {
-  const S = STATE, E = S.eng, ch = cfg.chassis, r = TIRE_R;
-  const ratio = ratioOf(S.gear);
-  S.shiftTimer = Math.max(0, S.shiftTimer - dt);
-  S.sinceShift += dt;
-  const shifting = S.shiftTimer > 0;
-  S.launching = cfg.ecu.launch > 0 && S.gear === 1 && S.brake > 0.5 && S.throttle > 0.5 && Math.abs(S.speedMps) < 0.5;
-  const pedalGrip = S.launching ? 0 : 1 - ramp(S.clutch, 0.3, 0.8);
-  const inGear = S.gear !== 0 && pedalGrip > 0;
+  // Rev limiter
+  if (S.rpm >= redline) S.fuelCut = true;
+  else if (S.rpm < redline - 150) S.fuelCut = false;
 
-  // Rev limiter, or launch limiter while staged
-  const limit = S.launching ? cfg.ecu.launch : cfg.ecu.redline;
-  if (S.rpm >= limit) S.fuelCut = true;
-  else if (S.rpm < limit - 150) S.fuelCut = false;
+  // CO2: panic dump fills the engine bay, purge vents outside, mist goes on IC-2
+  if (S.dumping) {
+    const lb = drawCo2(8 * dt);
+    S.bay = Math.min(0.9, S.bay + lb * 0.09);
+    if (co2Left() <= 0) S.dumping = false;
+  }
+  S.bay = Math.max(0, S.bay - S.bay / 9 * dt);
+  S.purging = S.purge && co2Left() > 0;
+  if (S.purging) drawCo2(0.6 * dt);
+  S.plume = ease(S.plume, S.purging ? 1 : 0, S.purging ? 0.05 : 0.35, dt);
+  E.co2Ok = co2Left() > 0;
+  E.wmiOk = SUPPLY.wmi > 0;
 
-  let te = stepEngine(E, cfg, S.rpm, S.throttle, S.fuelCut, Math.abs(S.speedMps), dt);
+  if (S.running && S.bay > 0.18) { S.running = false; endPull(false); }
+  let te = stepEngine(E, cfg, S.rpm, throttle, S.fuelCut || !S.running, dt, { mist: S.mist ? true : undefined, co2Air: S.bay });
+  if (E.mistOn) drawCo2(cfg.co2.flow * dt);
+  SUPPLY.wmi = Math.max(0, SUPPLY.wmi - E.wmiKg * dt / 0.9);
   if (E.knock > 0.5) S.knockCount += dt * S.rpm / 30;
 
-  // Traction control trims torque to hold a little slip
-  const slipRatio = Math.abs(S.wheelMps - S.speedMps) / Math.max(3, Math.abs(S.speedMps));
-  S.tcMul = cfg.ecu.tc && S.spinning ? ease(S.tcMul, clamp(1 - (slipRatio - 0.06) * 6, 0.05, 1), 0.02, dt) : ease(S.tcMul, 1, 0.12, dt);
-  if (te > 0) te *= S.tcMul * (shifting ? 0.3 : 1);
-  S.hp = Math.max(0, te) * S.rpm * RADS / 745.7;
-  if (S.rpm < IDLE + 20) te += clamp((IDLE - S.rpm) * 1.5 + Math.max(0, -te), 0, 150);   // idle control
-
-  // Clutch: Coulomb friction, sized so it locks cleanly instead of oscillating
-  let tc = 0;
-  const wheelMassEq = WHEEL_INERTIA / (r * r);
-  const load = drivenLoadN(), grip = TIRES[ch.tire].mu * load;
-  const slideN = grip * (0.95 - 0.2 * Math.min(1, slipRatio));
-  if (inGear) {
-    const inOmega = S.wheelMps / r * ratio, inRpm = inOmega / RADS;
-    const bite = Math.max(0.6 * ramp(S.rpm, 1100, 3700), ramp(inRpm, 1300, 2200));
-    const cap = CLUTCH_NM * pedalGrip * bite * (shifting ? 0.25 : 1);
-    const jIn = (wheelMassEq + (S.spinning ? 0 : ch.mass)) * r * r / (ratio * ratio);
-    const loadN = S.spinning ? Math.sign(S.wheelMps - S.speedMps) * slideN : 0;
-    const sync = ((S.rpm * RADS - inOmega) / dt + te / ENGINE_INERTIA + loadN * r / ratio / jIn) / (1 / ENGINE_INERTIA + 1 / jIn);
-    tc = clamp(sync, -cap, cap);
-    if (shifting) S.rpm += clamp(clamp(inRpm, IDLE, cfg.ecu.redline) - S.rpm, -26000 * dt, 26000 * dt);
+  // Starter motor
+  if (S.cranking > 0) {
+    S.cranking -= dt;
+    te = (280 - S.rpm) * 1.5;
+    if (S.rpm > 240 && S.cranking < 1.7) {
+      if (S.bay < 0.18) { S.running = true; S.cranking = 0; S.rpm = 500; }
+      else if (S.cranking <= 0) say('NO START: TOO MUCH CO2', true);
+    }
   }
-  S.rpm = clamp(S.rpm + (te - tc) / ENGINE_INERTIA * dt / RADS, 0, cfg.ecu.redline + 100);
+  S.hp = S.running ? Math.max(0, te) * S.rpm * RADS / 745.7 : 0;
+  if (S.running && S.rpm < IDLE + 20) te += clamp((IDLE - S.rpm) * 1.5 + Math.max(0, -te), 0, 150);   // idle control
 
-  // Tires
-  const wheelForce = inGear ? tc * ratio / r : 0;
-  let tireForce = wheelForce;
-  if (!S.spinning && Math.abs(wheelForce) > grip) S.spinning = true;
-  if (S.spinning) {
-    const dir = Math.sign(S.wheelMps - S.speedMps) || Math.sign(wheelForce);
-    tireForce = dir * slideN;
-    S.wheelMps += (wheelForce - tireForce) / wheelMassEq * dt;
-    if ((S.wheelMps - S.speedMps) * dir <= 0) S.spinning = false;
+  // Load brake: soaks up torque to hold an rpm. It can slow the engine down but never push it.
+  const target = S.pull ? S.pull.target : S.load === 'hold' ? S.holdRpm : Infinity;
+  const holdNm = target < Infinity && S.running ? te + ENGINE_INERTIA * (S.rpm - target) * RADS / 0.05 : 0;
+  S.brakeNm = clamp(holdNm, 0, BRAKE_NM);
+  S.rpm = clamp(S.rpm + (te - S.brakeNm) / ENGINE_INERTIA * dt / RADS, 0, redline + 100);
+
+  if (S.pull) {
+    const last = S.trace.at(-1);
+    if (S.pull.settle <= 0 && (!last || S.rpm >= last.rpm + 50)) S.trace.push({ rpm: S.rpm, hp: S.hp });
+    if (S.pull.target >= redline - 20) endPull(true);
   }
-
-  // Car. Resistance can stop it but never push it backwards.
-  const v = S.speedMps;
-  const brakeN = Math.min(S.brake * BRAKE_N, TIRES[ch.tire].mu * (ch.mass * G + 0.5 * AIR_RHO * ch.cla * v * v));
-  const resist = 0.5 * AIR_RHO * ch.cda * v * v + ch.mass * G * 0.015 + brakeN;
-  const m = ch.mass + (S.spinning ? 0 : wheelMassEq);
-  const pushed = v + tireForce / m * dt;
-  S.speedMps = Math.sign(pushed) * Math.max(0, Math.abs(pushed) - resist / m * dt);
-  S.accel = ease(S.accel, (S.speedMps - v) / dt, 0.08, dt);
-  if (!S.spinning) S.wheelMps = S.speedMps;
-
-  if (inGear && !shifting) S.peakHp = Math.max(S.peakHp, S.hp);
-  autoShift();
-  updateRun(dt);
-}
-
-function updateRun(dt) {
-  const run = STATE.run, v = STATE.speedMps;
-  if (v === 0) { run.armed = true; run.active = false; return; }
-  if (run.armed && v > 0) Object.assign(run, { armed: false, active: true, t: 0, dist: 0, t60: null, tQuarter: null, trap: null });
-  if (!run.active) return;
-  run.t += dt; run.dist += v * dt;
-  if (run.t60 === null && v >= 26.8224) run.t60 = run.t;
-  if (run.dist >= 402.336) { run.tQuarter = run.t; run.trap = v; run.active = false; }
+  if (S.running && target < Infinity) S.peakHp = Math.max(S.peakHp, S.hp);
 }
 
 /* ============================================================
-   INPUT. Keys are tracked as held, and pedals move in the loop.
+   INPUT. Keys are tracked as held, and the throttle moves in the loop.
    ============================================================ */
 const HELD = new Set();
-const KEYMAP = { KeyW: 'throttle', ArrowUp: 'throttle', KeyS: 'brake', ArrowDown: 'brake', Space: 'clutch' };
-const PEDALS = {
-  throttle: { slider: 'sliderThrottle', press: 3.5, release: 7 },
-  brake:    { slider: 'sliderBrake',    press: 5,   release: 8 },
-  clutch:   { slider: 'sliderClutch',   press: 12,  release: 8 }
-};
-const keyOwned = { throttle: false, brake: false, clutch: false };
+let keyOwned = false;
 const typing = (e) => {
   const t = e.target;
   if (t instanceof HTMLInputElement) return t.type === 'range' ? e.code.startsWith('Arrow') : t.type !== 'checkbox';
@@ -1100,25 +1134,23 @@ const typing = (e) => {
 };
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
-  if (KEYMAP[e.code]) { e.preventDefault(); HELD.add(e.code); keyOwned[KEYMAP[e.code]] = true; }
+  if (e.code === 'KeyW' || e.code === 'ArrowUp') { e.preventDefault(); HELD.add(e.code); keyOwned = true; return; }
+  if (e.code === 'KeyP') { STATE.purge = true; return; }
+  if (e.code === 'KeyE') setHold(STATE.holdRpm + 250);
+  else if (e.code === 'KeyQ') setHold(STATE.holdRpm - 250);
   else if (e.repeat) return;
-  else if (e.code === 'KeyE') shiftSequential(1);
-  else if (e.code === 'KeyQ') shiftSequential(-1);
+  else if (e.code === 'KeyR') startPull();
+  else if (e.code === 'KeyM') STATE.mist = !STATE.mist;
+  else if (e.code === 'KeyF') setLoad(STATE.load === 'hold' ? 'free' : 'hold');
 });
-window.addEventListener('keyup', (e) => {
-  if (e.code === 'Space' && !typing(e)) e.preventDefault();   // stops Space from clicking a focused button
-  HELD.delete(e.code);
-});
-window.addEventListener('blur', () => HELD.clear());
+window.addEventListener('keyup', (e) => { HELD.delete(e.code); if (e.code === 'KeyP') STATE.purge = false; });
+window.addEventListener('blur', () => { HELD.clear(); STATE.purge = false; });
 
-function updatePedals(dt) {
-  for (const name in PEDALS) {
-    if (!keyOwned[name]) continue;                 // slider is in charge
-    const p = PEDALS[name], down = [...HELD].some(code => KEYMAP[code] === name);
-    STATE[name] = clamp(STATE[name] + (down ? p.press : -p.release) * dt, 0, 1);
-    $(p.slider).value = STATE[name] * 100;
-    if (!down && STATE[name] === 0) keyOwned[name] = false;
-  }
+function updateThrottle(dt) {
+  if (!keyOwned) return;                           // slider is in charge
+  STATE.throttle = clamp(STATE.throttle + (HELD.size ? 3.5 : -7) * dt, 0, 1);
+  $('sliderThrottle').value = STATE.throttle * 100;
+  if (!HELD.size && STATE.throttle === 0) keyOwned = false;
 }
 
 /* ============================================================
@@ -1138,7 +1170,7 @@ function svgEl(tag, attrs, parent, text) {
   return el;
 }
 const U = {
-  speed: (mps) => PREF.metric ? [Math.round(mps * 3.6), 'KM/H'] : [Math.round(mps * 2.23694), 'MPH'],
+  weight: (lb) => PREF.metric ? (lb * LB).toFixed(1) + ' kg' : lb.toFixed(1) + ' lb',
   boost: (psi) => PREF.metric ? (psi / 14.504).toFixed(2) + ' BAR' : psi.toFixed(1) + ' PSI',
   temp: (c) => PREF.metric ? Math.round(c) + '°C' : Math.round(c * 1.8 + 32) + '°F',
   torque: (nm) => PREF.metric ? Math.round(nm) + ' Nm' : Math.round(nm * 0.73756) + ' lb-ft',
@@ -1148,15 +1180,16 @@ const U = {
 /* ============================================================
    SETUPS: load, save, edit
    ============================================================ */
-const STORE = 'k24sim.setups';
+const STORE = 'k24stand.setups';
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { saved = {}; }
-const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch (e) { say('SAVE FAILED: USE EXPORT'); } };
+const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch (e) { say('SAVE FAILED: USE EXPORT', true); } };
 
-function resetVehicle() {
-  Object.assign(STATE, freshState());
-  HELD.clear();
-  ['sliderThrottle', 'sliderBrake', 'sliderClutch'].forEach(id => { $(id).value = 0; });
+function resetEngine() {
+  const keep = { load: STATE.load || 'free', holdRpm: Math.min(STATE.holdRpm || 4000, cfg.ecu.redline - 100) };
+  Object.assign(STATE, freshState(), keep);
+  HELD.clear(); keyOwned = false;
+  $('sliderThrottle').value = 0;
 }
 
 // Imported files can hold anything, so rebuild the setup from known fields and ranges
@@ -1165,18 +1198,20 @@ function sanitize(raw) {
   const pick = (v, set, d) => Object.hasOwn(set, v) ? v : d;
   const src = raw && typeof raw === 'object' ? raw : {};
   c.name = String(src.name || 'Imported').slice(0, 40);
-  c.cam = pick(src.cam, CAMS, c.cam); c.fuel = pick(src.fuel, FUELS, c.fuel);
+  c.cam = pick(src.cam, CAMS, c.cam); c.fuel = pick(src.fuel, FUELS, 'flex');
+  c.wmi.on = src.wmi?.on === true; c.co2.auto = src.co2?.auto === true;
   c.exhaust = src.exhaust === 'street' ? 'street' : 'race';
   for (const f of FIELDS) if (f.min !== undefined) setPath(c, f.path, num(getPath(src, f.path), f.min, f.max, getPath(c, f.path)));
-  c.chassis.drive = pick(src.chassis?.drive, DRIVES, 'rwd'); c.chassis.tire = pick(src.chassis?.tire, TIRES, 'radial');
-  c.ecu.tc = src.ecu?.tc !== false; c.ecu.knock = src.ecu?.knock !== false;
+  if (src.fuel === 'p93') c.ethanol = 0;                       // name used by older saves
+  c.ecu.knock = src.ecu?.knock !== false;
   c.slots = [0, 1, 2].map(i => {
     const s = src.slots?.[i] || {}, type = pick(s.type, BOOSTERS, 'none'), d = slot(type), big = BOOSTERS[type].family === 'pd';
-    return { type, size: big ? num(s.size, 1, 5, d.size) : num(s.size, 50, 120, d.size), pulley: num(s.pulley, 0.5, 40, d.pulley), ar: num(s.ar, 0.5, 2, 1),
+    return { type, size: BOOSTERS[type].fixed ? d.size : big ? num(s.size, 1, 5, d.size) : num(s.size, 50, 120, d.size), pulley: num(s.pulley, 0.5, 40, d.pulley), ar: num(s.ar, 0.5, 2, 1),
       from: num(s.from, 0, 11000, d.from), to: num(s.to, 0, 11000, d.to), psiLo: num(s.psiLo, 0, 60, 15), psiHi: num(s.psiHi, 0, 60, 15) };
   });
   c.coolers = [0, 1].map(i => ({ type: pick(src.coolers?.[i]?.type, COOLERS, 'water'), size: num(src.coolers?.[i]?.size, 0.3, 3, 1) }));
   autoTune(c);
+  if (src.maps) c.ecu.tunedEthanol = num(src.ecu?.tunedEthanol, 0, 85, c.ethanol);
   for (const key in TABLES) {
     const t = src.maps?.[key], def = TABLES[key];
     if (Array.isArray(t)) c.maps[key] = c.maps[key].map((row, y) => row.map((v, x) => num(t[y]?.[x], def.min, def.max, v)));
@@ -1189,7 +1224,7 @@ function loadSetup(c, quiet) {
   setText('setupName', cfg.name);
   held = null;
   PREF.keepTuned = !cfg.handTuned;
-  resetVehicle();
+  resetEngine();
   refreshSetupUI();
   runPull();
   if (!quiet) say('LOADED');
@@ -1212,10 +1247,11 @@ const F = (path, label, min, max, step, unit) => ({ path, label, min, max, step,
 const FIELDS = [
   F('block.bore', 'Bore', 86, 90, 0.5, 'mm'), F('block.stroke', 'Stroke', 86, 106, 1, 'mm'), F('block.cr', 'Compression', 8, 15, 0.1, ':1'),
   F('injectors', 'Injectors (each)', 300, 4000, 50, 'cc/min'),
-  F('ecu.redline', 'Rev limit', 6500, 10500, 100, 'rpm'), F('ecu.vtec', 'VTEC crossover', 2500, 9000, 100, 'rpm'), F('ecu.launch', 'Launch limiter (0 = off)', 0, 8000, 100, 'rpm'),
-  F('chassis.mass', 'Weight', 700, 1800, 10, 'kg'), F('chassis.final', 'Final drive', 2.5, 5.5, 0.05, ':1'),
-  F('chassis.cda', 'Drag area (CdA)', 0.4, 1.2, 0.01, 'm²'), F('chassis.cla', 'Downforce area (ClA)', 0, 4, 0.05, 'm²'),
-  F('env.temp', 'Air temp', -10, 45, 1, '°C'), F('env.alt', 'Altitude', 0, 3000, 50, 'm')
+  F('ecu.redline', 'Rev limit', 6500, 10500, 100, 'rpm'), F('ecu.vtec', 'VTEC crossover', 2500, 9000, 100, 'rpm'),
+  F('ethanol', 'Ethanol in tank', 0, 85, 1, '%'),
+  F('wmi.pct', 'Flow, share of fuel', 5, 40, 1, '%'), F('wmi.meth', 'Methanol in mix', 0, 100, 5, '%'), F('wmi.psi', 'Starts at', 2, 30, 1, 'psi'),
+  F('co2.flow', 'Mist flow', 0.05, 1, 0.05, 'lb/s'), F('co2.psi', 'Auto mist above', 2, 40, 1, 'psi'),
+  F('env.temp', 'Air temp', -10, 45, 1, '°C'), F('env.alt', 'Altitude', 0, 3000, 50, 'm'), F('env.fan', 'Cooling fan', 0, 50, 1, 'm/s')
 ];
 const field = (path) => FIELDS.find(f => f.path === path);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -1256,7 +1292,7 @@ function renderBuild() {
   note();
   root.append(card('K24 block (sleeved, forged)', sliderRow(field('block.bore'), note), sliderRow(field('block.stroke'), note), sliderRow(field('block.cr')), sliderRow(field('ecu.redline'), note), blockNote));
   root.append(card('K20 head + fuel', selectRow('Cams', CAMS, () => cfg.cam, v => { cfg.cam = v; }), sliderRow(field('ecu.vtec')),
-    selectRow('Fuel', FUELS, () => cfg.fuel, v => { cfg.fuel = v; }), sliderRow(field('injectors')),
+    selectRow('Fuel', FUELS, () => cfg.fuel, v => { cfg.fuel = v; }), cfg.fuel === 'flex' ? sliderRow(field('ethanol')) : null, sliderRow(field('injectors')),
     selectRow('Exhaust', { race: 'Through turbine, open dump', street: 'Turbine bypassed, muffled' }, () => cfg.exhaust, v => { cfg.exhaust = v; })));
   cfg.slots.forEach((s, i) => {
     const kind = BOOSTERS[s.type], p = 'slots.' + i + '.';
@@ -1266,18 +1302,23 @@ function renderBuild() {
     })];
     if (kind.family === 'pd') rows.push(sliderRow(F(p + 'size', 'Displacement', 1, 5, 0.1, 'L/rev')), sliderRow(F(p + 'pulley', 'Pulley ratio', 0.8, 3, 0.05, 'x crank')));
     if (kind.family === 'wheel') rows.push(sliderRow(F(p + 'size', 'Wheel size', 50, 120, 1, 'mm')), sliderRow(F(p + 'pulley', 'Total gearing', 6, 36, 0.5, 'x crank')));
-    if (kind.family === 'turbo') rows.push(sliderRow(F(p + 'size', 'Compressor wheel', 50, 120, 1, 'mm')), sliderRow(F(p + 'ar', 'Turbine housing', 0.5, 2, 0.05, 'A/R')));
+    if (kind.fixed) rows.push(el('p', 'set-note', '91 mm wheel, 110 lb/min, 117k rpm max.'));
+    if (kind.family === 'turbo') rows.push(...(kind.fixed ? [] : [sliderRow(F(p + 'size', 'Compressor wheel', 50, 120, 1, 'mm'))]), sliderRow(F(p + 'ar', 'Turbine housing', 0.5, 2, 0.05, 'A/R')));
     if (kind.family !== 'none') rows.push(sliderRow(F(p + 'from', 'Comes in at', 0, 10000, 100, 'rpm')), sliderRow(F(p + 'to', 'Drops out at', 1000, 11000, 100, 'rpm')),
-      sliderRow(F(p + 'psiLo', 'Boost at start', 0, 60, 1, 'psi')), sliderRow(F(p + 'psiHi', 'Boost at end', 0, 60, 1, 'psi')));
+      sliderRow(F(p + 'psiLo', 'Boost at start', 0, 60, 0.5, 'psi')), sliderRow(F(p + 'psiHi', 'Boost at end', 0, 60, 0.5, 'psi')));
     else rows.push(el('p', 'set-note', 'Nothing here. Air goes straight past.'));
     if (kind.family === 'turbo' && cfg.exhaust === 'street') rows.push(el('p', 'set-note warn', 'The exhaust is bypassing the turbine, so this turbo has nothing to spin it.'));
     root.append(card(`Boost slot ${i + 1}`, ...rows));
   });
   root.append(card('Intercoolers', ...cfg.coolers.flatMap((k, i) => [selectRow(i ? 'IC-2, before the plenum' : 'IC-1, after slot 1', COOLERS, () => k.type, v => { k.type = v; STATE.eng.tank[i] = v === 'ice' ? 276 : cfg.env.temp + 273.15; }),
     k.type !== 'none' ? sliderRow(F(`coolers.${i}.size`, 'Core size', 0.3, 3, 0.1, 'x')) : null])));
-  root.append(card('Chassis', selectRow('Drive', DRIVES, () => cfg.chassis.drive, v => { cfg.chassis.drive = v; }), selectRow('Tires', TIRES, () => cfg.chassis.tire, v => { cfg.chassis.tire = v; }),
-    ...['chassis.mass', 'chassis.final', 'chassis.cda', 'chassis.cla'].map(p => sliderRow(field(p)))));
-  root.append(card('Weather', sliderRow(field('env.temp')), sliderRow(field('env.alt'))));
+  root.append(card('Water-meth injection (WMI)', checkRow('Fitted', () => cfg.wmi.on, v => { cfg.wmi.on = v; renderBuild(); }),
+    ...(cfg.wmi.on ? ['wmi.pct', 'wmi.meth', 'wmi.psi'].map(p => sliderRow(field(p))) : []),
+    el('p', 'set-note', 'Sprays in after IC-2. Cools the charge and holds off knock. Run the tank dry and the ECU cuts boost and timing.')));
+  root.append(card('CO2 mist on IC-2', checkRow('Fire it by itself under boost', () => cfg.co2.auto, v => { cfg.co2.auto = v; renderBuild(); }), sliderRow(field('co2.flow')),
+    cfg.co2.auto ? sliderRow(field('co2.psi')) : null,
+    cfg.coolers[1].type !== 'air' ? el('p', 'set-note warn', 'Mist wants an air-to-air core. On a water setup it is mostly wasted.') : null));
+  root.append(card('Test cell', sliderRow(field('env.temp')), sliderRow(field('env.alt')), sliderRow(field('env.fan'))));
 }
 
 /* ============================================================
@@ -1292,8 +1333,7 @@ let tableKey = 'ign', sel = { x0: 4, x1: 4, y0: 3, y1: 3 }, dragging = false, ce
 
 function renderEcu() {
   const toggles = $('ecuToggles');
-  toggles.replaceChildren(checkRow('Knock control (pulls timing when it hears knock)', () => cfg.ecu.knock, v => { cfg.ecu.knock = v; }),
-    checkRow('Traction control', () => cfg.ecu.tc, v => { cfg.ecu.tc = v; }), sliderRow(field('ecu.launch')));
+  toggles.replaceChildren(checkRow('Knock control (pulls timing when it hears knock)', () => cfg.ecu.knock, v => { cfg.ecu.knock = v; }), el('p', 'set-note', '')); toggles.lastChild.id = 'flexNote'; delete cache.flexNote;
   const grid = $('ecuGrid'); grid.replaceChildren(); cells = [];
   grid.append(el('div', 'cell head', 'kPa \\ rpm'));
   RPM_AXIS.forEach((r, x) => { const h = el('button', 'cell head', r); h.onclick = () => pickCells(x, x, 0, MAP_AXIS.length - 1); grid.append(h); });
@@ -1316,13 +1356,15 @@ function paintEcu() {
   const def = TABLES[tableKey], table = cfg.maps[tableKey];
   document.querySelectorAll('[data-table]').forEach(b => b.setAttribute('aria-pressed', b.dataset.table === tableKey));
   setText('ecuUnit', def.unit);
+  const trim = flexTrim(cfg);
+  setText('flexNote', cfg.fuel !== 'flex' ? 'Flex sensor idle: not running flex fuel.' : trim < -0.2 ? `Flex sensor reads E${cfg.ethanol}, map was tuned on E${cfg.ecu.tunedEthanol}: pulling ${(-trim).toFixed(1)}° everywhere.` : `Flex sensor reads E${cfg.ethanol}. No trim needed.`);
   $('ecuLegend').style.display = tableKey === 'ign' ? '' : 'none';
   for (let y = 0; y < MAP_AXIS.length; y++) for (let x = 0; x < RPM_AXIS.length; x++) {
     const v = table[y][x], b = cells[y][x];
     let mood = '', mark = '';
     if (tableKey === 'ign') {
       const s = cellSpark(cfg, RPM_AXIS[x], MAP_AXIS[y], lookup(cfg.maps.lam, RPM_AXIS[x], MAP_AXIS[y]), expectedIat(cfg, pull, MAP_AXIS[y]));
-      if (v > s.limit) { mood = ' bad'; mark = '!'; } else if (v < Math.min(s.best, s.limit) - 4) mood = ' lazy'; else mood = ' good';
+      if (v + trim > s.limit) { mood = ' bad'; mark = '!'; } else if (v + trim < Math.min(s.best, s.limit) - 4) mood = ' lazy'; else mood = ' good';
     }
     const text = (tableKey === 'lam' ? v.toFixed(2) : +v.toFixed(1)) + mark;
     if (b.textContent !== text) b.textContent = text;
@@ -1426,12 +1468,12 @@ function writeFindings() {
   };
   const add = (kind, text) => out.push([kind, text]);
   let s;
-  if (s = span(q => q.knock > 0.3)) add('bad', `Knock from ${s}. Pull timing there, cool the air, or run more octane.`);
+  if (s = span(q => q.knock > 0.3)) add('bad', `Knock from ${s}. Pull timing there, cool the air, or run more ethanol.`);
   if (s = span(q => q.retard > 1.5)) add('warn', `Knock control is pulling timing around ${s}.`);
   if (s = span(q => q.duty > 0.98)) add('bad', `Injectors are maxed from ${s}, so it's going lean. Go bigger.`);
   else if (s = span(q => q.duty > 0.85)) add('warn', `Injectors are past 85% duty from ${s}.`);
   cfg.slots.forEach((k, i) => {
-    if (s = span(q => q.tips[i] > TIP_LIMIT - 6)) add(BOOSTERS[k.type].family === 'turbo' ? 'warn' : 'bad', `Slot ${i + 1} is at its wheel speed limit from ${s}. ${BOOSTERS[k.type].family === 'turbo' ? 'That turbo is out of breath; try a bigger wheel.' : 'Gear it slower or drop it out sooner.'}`);
+    if (s = span(q => q.tips[i] > tipLimit(k.type) - 6)) add(BOOSTERS[k.type].family === 'turbo' ? 'warn' : 'bad', `Slot ${i + 1} is at its wheel speed limit from ${s}. ${BOOSTERS[k.type].family === 'turbo' ? 'That turbo is out of breath; try a bigger wheel.' : 'Gear it slower or drop it out sooner.'}`);
   });
   if (s = span(q => q.surge)) add('warn', `Compressor surge around ${s}. The wheel is too big for that little airflow.`);
   if (s = span(q => q.choke)) add('warn', `Compressor is choked from ${s}. It needs a bigger wheel.`);
@@ -1484,7 +1526,8 @@ function paintSchematicBuild() {
   $('turbineBox').style.opacity = turbos.length ? 1 : 0.3;
   setText('turbineSub', turbos.length ? 'DRIVES SLOT ' + turbos.join('+') : 'NOT FITTED');
   $('shaft').style.display = turbos.includes(3) ? '' : 'none';
-  setText('engSpec', `${(displacementM3(cfg) * 1000).toFixed(2)}L  ${cfg.block.cr.toFixed(1)}:1  ${FUELS[cfg.fuel].name.toUpperCase()}`);
+  setText('engSpec', `${(displacementM3(cfg) * 1000).toFixed(2)}L  ${cfg.block.cr.toFixed(1)}:1  ${fuelLabel(cfg).toUpperCase()}`);
+  $('wmiNozzle').style.opacity = cfg.wmi.on ? 1 : 0.25;
 }
 const MINI = { x0: 62, x1: 420, y0: 590, y1: 300 };
 let miniTop = 1000;
@@ -1517,22 +1560,22 @@ function animate(dt) {
   });
   const turbo = cfg.slots.findLastIndex(s => BOOSTERS[s.type].family === 'turbo');
   if (turbo >= 0) S.turbineAngle = (S.turbineAngle + Math.min(S.eng.slots[turbo].tip * 1.8 * dt, 18)) % 360;
-  const px = 50 + 430 * Math.min(1, S.eng.mdot / 0.6);
+  const px = 50 * Math.min(1, S.rpm / 900) + 430 * Math.min(1, S.eng.mdot / 0.6) * Math.min(1, S.rpm / 900);
   S.intakeFlow = (S.intakeFlow - Math.min(px * dt, 8)) % 20;
   S.exhaustFlow = (S.exhaustFlow - Math.min(px * dt, 9.5)) % 24;
 }
 function stateMessage() {
   const S = STATE;
-  if (S.noticeTimer > 0) return [S.notice, S.notice.includes('BLOCKED') || S.notice.includes('FAILED') ? 'var(--accent-red)' : 'var(--accent-blue)'];
-  if (S.launching) return ['LAUNCH READY: DROP THE BRAKE', 'var(--accent-yellow)'];
-  if (S.fuelCut || (S.rpm > cfg.ecu.redline - 200 && S.throttle > 0.2)) return ['REV LIMITER', 'var(--accent-red)'];
-  if (S.tcMul < 0.9) return ['TRACTION CONTROL', 'var(--accent-yellow)'];
-  if (S.spinning && Math.abs(S.wheelMps - S.speedMps) > 0.5) return ['WHEELSPIN', 'var(--accent-orange)'];
-  const moving = Math.abs(S.speedMps) > 0.4;
-  if (S.brake > 0.05 && moving) return ['BRAKING', 'var(--accent-orange)'];
-  if (S.gear === 0 || S.clutch >= 0.8) return S.throttle > 0.05 ? ['FREE REVVING', 'var(--accent-yellow)'] : [moving ? 'ROLLING IN NEUTRAL' : 'IDLE / PARKED', 'var(--accent-green)'];
-  if (S.throttle > 0.05) return ['ACCELERATING', 'var(--accent-blue)'];
-  return moving ? ['ENGINE BRAKING', 'var(--text-dim)'] : ['IDLE / PARKED', 'var(--accent-green)'];
+  if (S.noticeTimer > 0) return [S.notice, S.noticeBad ? 'var(--accent-red)' : 'var(--accent-blue)'];
+  if (S.bay > 0.18) return ['CO2 IN THE BAY: NO AIR', 'var(--accent-red)'];
+  if (S.cranking > 0) return ['CRANKING', 'var(--accent-yellow)'];
+  if (!S.running) return [S.rpm > 50 ? 'SPINNING DOWN' : 'ENGINE OFF', 'var(--text-dim)'];
+  if (S.eng.failsafe) return ['WATER-METH EMPTY: SAFE MODE', 'var(--accent-red)'];
+  if (S.fuelCut) return ['REV LIMITER', 'var(--accent-red)'];
+  if (S.pull) return S.pull.settle > 0 ? ['PULL: SETTLING', 'var(--accent-yellow)'] : ['PULL RUNNING', 'var(--accent-orange)'];
+  if (S.brakeNm > 5) return [`HOLDING ${S.holdRpm} RPM`, 'var(--accent-blue)'];
+  if (S.throttle > 0.02) return [S.load === 'hold' ? 'BELOW HOLD RPM' : 'FREE REVVING', 'var(--accent-yellow)'];
+  return ['IDLE', 'var(--accent-green)'];
 }
 function tile(id, text, level) { setText(id, text); setClass(id + 'Box', 'tile' + (level === 2 ? ' bad' : level === 1 ? ' warn' : '')); }
 function setValve(i, closed, closedDeg) {
@@ -1543,26 +1586,40 @@ function setValve(i, closed, closedDeg) {
 }
 function renderUI() {
   const S = STATE, E = S.eng, boost = (E.map - ambientPa(cfg)) / PSI, race = cfg.exhaust === 'race';
-  setText('uiGear', S.gear === 0 ? 'N' : S.gear === -1 ? 'R' : S.gear);
+  const [pw, pu] = U.power(S.hp).split(' ');
+  setText('uiPower', pw); setText('uiPowerUnit', pu);
+  setText('uiTorque', U.torque(S.running ? Math.max(0, E.torque) : 0));
   setText('uiRpmVal', Math.round(S.rpm / 10) * 10);
   $('uiRpmVal').style.fill = S.rpm > cfg.ecu.redline - 500 ? '#ff5270' : '#fff';
   $('rpmNeedle').setAttribute('transform', `rotate(${-110 + clamp(S.rpm / 11000, 0, 1) * 220} 100 100)`);
   $('vtecLight').style.opacity = E.highCam ? 1 : 0.15;
   $('uiBoostBar').style.width = clamp(boost / 45, 0, 1) * 100 + '%';
   setText('uiBoostVal', U.boost(boost));
-  setText('uiSpeed', U.speed(Math.abs(S.speedMps)).join(' '));
-  for (const n of ['Throttle', 'Brake', 'Clutch']) setText(`ui${n}Val`, Math.round(S[n.toLowerCase()] * 100) + '%');
+  setText('uiThrottleVal', Math.round((S.pull ? 1 : S.throttle) * 100) + '%');
+  setText('uiHoldVal', S.holdRpm);
+  if (document.activeElement !== $('sliderHold')) $('sliderHold').value = S.holdRpm;
+  setText('btnEngine', S.running ? 'KILL ENGINE' : S.cranking > 0 ? 'CRANKING' : 'START ENGINE');
+  setText('btnPull', S.pull ? 'STOP PULL' : 'RUN PULL');
+  $('btnFree').setAttribute('aria-pressed', !S.pull && S.load === 'free'); $('btnHoldRpm').setAttribute('aria-pressed', !S.pull && S.load === 'hold');
+  setText('uiPeak', U.power(S.peakHp));
+  setText('uiLast', S.lastPull ? `${U.power(S.lastPull.hp)} @ ${Math.round(S.lastPull.rpm / 50) * 50}` : '--');
+  setText('uiBlower', U.torque(E.scNm)); setText('uiCore', U.temp(E.tank[1] - 273.15));
 
-  setText('uiHp', U.power(S.hp)); setText('uiPeak', U.power(S.peakHp));
-  setText('uiTorque', U.torque(Math.max(0, E.torque)));
-  setText('ui060', S.run.t60 === null ? '--' : S.run.t60.toFixed(2) + ' s');
-  setText('uiQuarter', S.run.tQuarter === null ? '--' : `${S.run.tQuarter.toFixed(2)} s @ ${U.speed(S.run.trap).join(' ').toLowerCase()}`);
+  // Bottles and tanks
+  SUPPLY.co2.forEach((lb, i) => { $('btl' + i).style.width = lb / BOTTLES[i] * 100 + '%'; setText('btlVal' + i, U.weight(lb)); $('btlFill' + i).setAttribute('transform', `scale(1 ${lb / BOTTLES[i]})`); });
+  $('wmiBar').style.width = SUPPLY.wmi / WMI_TANK_L * 100 + '%';
+  setText('wmiVal', PREF.metric ? SUPPLY.wmi.toFixed(1) + ' L' : (SUPPLY.wmi * 0.2642).toFixed(2) + ' gal');
+  $('btnMist').setAttribute('aria-pressed', S.mist); setText('btnMist', S.mist ? 'MIST: ON' : cfg.co2.auto ? 'MIST: AUTO' : 'MIST: OFF');
+  $('mistFx').style.display = E.mistOn ? '' : 'none';
+  $('plumeFx').style.opacity = S.plume; $('plumeFx').style.display = S.plume > 0.02 ? '' : 'none';
+  $('fogFx').style.opacity = Math.min(0.92, S.bay * 1.6);
+  $('wmiFx').style.display = E.wmiKg > 0 ? '' : 'none';
   const [msg, color] = stateMessage(); setText('uiStateMsg', msg); $('uiStateMsg').style.color = color;
 
   // Sensor strip
   tile('tMap', Math.round(E.map / 1000) + ' kPa');
   tile('tIat', U.temp(E.iat), E.iat > 90 ? 2 : E.iat > 65 ? 1 : 0);
-  tile('tLam', E.lambda > 1.5 ? 'CUT' : E.lambda.toFixed(2), E.lambda < 1.5 && E.map > 120000 && E.lambda > 0.95 ? 2 : 0);
+  tile('tLam', !S.running ? '--' : E.lambda > 1.5 ? 'CUT' : E.lambda.toFixed(2), E.lambda < 1.5 && E.map > 120000 && E.lambda > 0.95 ? 2 : 0);
   tile('tSpark', E.spark.toFixed(1) + '°', E.retard > 1.5 ? 1 : 0);
   tile('tKnock', E.knock > 0.2 ? 'KNOCK' : S.knockCount > 1 ? Math.round(S.knockCount) + ' hits' : 'None', E.knock > 0.2 ? 2 : S.knockCount > 1 ? 1 : 0);
   tile('tDuty', Math.round(E.duty * 100) + '%', E.duty > 0.98 ? 2 : E.duty > 0.85 ? 1 : 0);
@@ -1574,7 +1631,7 @@ function renderUI() {
   cfg.slots.forEach((s, i) => {
     const e = E.slots[i], k = BOOSTERS[s.type], on = e.engage > 0.5, fam = k.family;
     const krpm = (e.rpm / 1000).toFixed(e.rpm < 2e4 ? 1 : 0) + 'k RPM';
-    const trouble = e.tip > TIP_LIMIT + 5 ? 'OVERSPEED' : e.surge ? 'SURGE' : e.choke ? 'CHOKED' : '';
+    const trouble = e.tip > tipLimit(s.type) + 5 ? 'OVERSPEED' : e.surge ? 'SURGE' : e.choke ? 'CHOKED' : '';
     setText('slotSub' + i, fam === 'none' ? 'EMPTY' : trouble || (e.rpm > 300 ? krpm : 'CLUTCH OFF'));
     if (fam === 'none') badge('mx' + i, 'EMPTY', 'idle');
     else if (fam === 'turbo' && !race) badge('mx' + i, 'NO EXHAUST FEED', 'off');
@@ -1593,7 +1650,7 @@ function renderUI() {
   $('valveEx').setAttribute('transform', `rotate(${race ? 0 : 90})`);
   setText('valveLabelEx', race ? 'EXHAUST: RACE DUMP' : 'EXHAUST: MUFFLED');
   $('flowRace').style.opacity = race ? 1 : 0.1; $('flowStreet').style.opacity = race ? 0.1 : 1;
-  $('raceFlame').style.display = race && S.throttle > 0.8 && (S.rpm > 6500 || S.fuelCut) ? '' : 'none';
+  $('raceFlame').style.display = race && S.running && (S.pull || S.throttle > 0.8) && (S.rpm > 6500 || S.fuelCut) ? '' : 'none';
 
   $('schematicSvg').style.setProperty('--intake', S.intakeFlow);
   $('schematicSvg').style.setProperty('--exhaust', S.exhaustFlow);
@@ -1601,6 +1658,7 @@ function renderUI() {
   E.nodes.forEach((n, i) => { setText(`n${i}p`, gauge(n.p)); setText(`n${i}t`, U.temp(n.t - 273.15)); });
   setText('n5p', gauge(E.p3)); setText('n5t', U.temp(E.egt));
   $('miniDot').setAttribute('cx', miniX(S.rpm)); $('miniDot').setAttribute('cy', miniY(S.hp));
+  $('miniLive').setAttribute('d', S.trace.length > 1 ? pathOf(S.trace, q => miniX(q.rpm), q => miniY(q.hp)) : '');
   if (tab === 'ecu') trackLiveCell();
 }
 
@@ -1633,15 +1691,20 @@ function fillSetupMenu() {
   const hint = el('option', '', 'Load a setup…'); hint.value = ''; m.append(hint);
   group('Starter builds', PRESETS, 'p:'); group('My setups', saved, 's:');
 }
-function refreshSetupUI() { renderBuild(); renderEcu(); drawTach(); paintSchematicBuild(); $('keepTuned').checked = PREF.keepTuned; }
+function refreshSetupUI() { $('sliderHold').max = cfg.ecu.redline - 100; renderBuild(); renderEcu(); drawTach(); paintSchematicBuild(); $('keepTuned').checked = PREF.keepTuned; }
 
 function boot() {
   document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
   document.querySelectorAll('[data-table]').forEach(b => b.addEventListener('click', () => { tableKey = b.dataset.table; paintEcu(); }));
-  document.querySelectorAll('[data-shift]').forEach(b => b.addEventListener('click', () => shiftSequential(+b.dataset.shift)));
-  for (const name in PEDALS) $(PEDALS[name].slider).addEventListener('input', e => { keyOwned[name] = false; STATE[name] = e.target.value / 100; });
-  $('btnReset').onclick = resetVehicle;
-  $('btnAuto').onclick = () => { PREF.auto = !PREF.auto; $('btnAuto').setAttribute('aria-pressed', PREF.auto); setText('btnAuto', PREF.auto ? 'AUTO SHIFT: ON' : 'AUTO SHIFT: OFF'); };
+  $('sliderThrottle').addEventListener('input', e => { keyOwned = false; STATE.throttle = e.target.value / 100; });
+  $('sliderHold').addEventListener('input', e => setHold(+e.target.value));
+  $('btnEngine').onclick = toggleEngine; $('btnPull').onclick = startPull;
+  $('btnFree').onclick = () => setLoad('free'); $('btnHoldRpm').onclick = () => setLoad('hold');
+  $('btnMist').onclick = () => { STATE.mist = !STATE.mist; };
+  $('btnPurge').addEventListener('pointerdown', () => { STATE.purge = true; });
+  for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => { STATE.purge = false; });
+  $('btnPanic').onclick = panicPull; $('btnRefill').onclick = refill;
+  $('btnReset').onclick = resetEngine;
   $('btnUnits').onclick = () => { PREF.metric = !PREF.metric; setText('btnUnits', PREF.metric ? 'METRIC' : 'US UNITS'); drawCharts(); drawMini(); writeFindings(); };
 
   $('setupMenu').addEventListener('change', e => {
@@ -1660,7 +1723,7 @@ function boot() {
   };
   $('fileImport').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = '';
-    try { if (f) { const raw = JSON.parse(await f.text()), c = sanitize(raw); c.handTuned = !!raw.handTuned; loadSetup(c); } } catch (err) { say('LOAD FAILED: BAD FILE'); }
+    try { if (f) { const raw = JSON.parse(await f.text()), c = sanitize(raw); c.handTuned = !!raw.handTuned; loadSetup(c); } } catch (err) { say('LOAD FAILED: BAD FILE', true); }
   });
 
   const grid = $('ecuGrid');
@@ -1677,7 +1740,7 @@ function boot() {
   $('btnHold').onclick = () => { held = held ? null : pull; drawCharts(); drawMini(); };
 
   buildSchematic(); buildCharts(); fillSetupMenu(); showTab('schematic');
-  loadSetup(clone(PRESETS.race), true);
+  loadSetup(clone(PRESETS.writeup), true);
   requestAnimationFrame(frame);
 }
 function sanitizeSaved(key) { const c = sanitize(saved[key]); c.handTuned = !!saved[key].handTuned; return c; }
@@ -1686,9 +1749,9 @@ let lastTime = null, accumulator = 0;
 function frame(now) {
   const dt = lastTime === null ? 0 : clamp((now - lastTime) / 1000, 0, 0.1);   // skip time lost to a tab switch
   lastTime = now;
-  updatePedals(dt);
+  updateThrottle(dt);
   accumulator += dt;
-  while (accumulator >= STEP) { stepPhysics(STEP); accumulator -= STEP; }
+  while (accumulator >= STEP) { stepStand(STEP); accumulator -= STEP; }
   STATE.noticeTimer = Math.max(0, STATE.noticeTimer - dt);
   animate(dt);
   renderUI();
