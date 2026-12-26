@@ -1,6 +1,6 @@
 # Twin-Bank 6-Rotor Wankel — Design Notes & Decision Log
 
-> **Single-file app:** [`index.html`](./index.html) (consolidated from `og6rotor.html` → `twin-bank-6-rotor-engine.html` → `engine2.html` → `engine3.html` → `engine4.html`). Requires internet for Three.js and web font CDNs.
+> **Single-file app:** [`index.html`](./index.html) (consolidated from `og6rotor.html` → `twin-bank-6-rotor-engine.html` → `engine2.html` → `engine3.html` → `engine4.html` → ports/six-pipe/sound overhaul). Requires internet for Three.js and web font CDNs.
 
 ---
 
@@ -51,9 +51,27 @@ Opens straight into the live simulator (default: **street twin-turbo on pump 98*
 | Boost left after 1.5 s lift | Deep vacuum | **`1.01 bar`** |
 | Recovery to full boost | `0.73 s` | **`0.22 s`** |
 
+### Milestone 5: Ports, NA Six Open Pipes & Exhaust Sound Overhaul
+- **Port timing choice (`PORTS`):**
+  - **Factory side ports** (steady low hum, minimal overlap).
+  - **Bridge ports** (`io: 508°`, `ic: 862°`, `eo: 192°`, `ec: 596°`, fitted intake ram allowance `0.12`, `+200 rpm` idle target).
+  - **Peripheral ports / race** (`io: 455°`, `ic: 872°`, `eo: 190°`, `ec: 604°`, ram `0.24`, `+450 rpm` idle target).
+  - *Why it braps:* Overlap lets exhaust gas slip back into the intake at idle and spoil the next combustion event—real misfire/lope rather than a scripted sound effect. Weak down low (`~116 kW @ 3,000 rpm`), strong up top (`~666 kW / 840 hp @ 8,800 rpm` with six pipes; intake ram is a fitted estimate).
+- **True six-pipe exhaust (`six` / `ownPipe`):** One open pipe per rotor with 6 individual flames. Only available **naturally aspirated** (`No turbos`) because each bank's turbo relies on 3 joined rotors to spool it.
+- **Exhaust & acoustics rework (`pipeSound`, `ownPipe`, `blow`, `metal`):**
+  - Fixed faint high-frequency scratch at idle caused by solver gas-flow jitter leaking into audio (smoothed so almost nothing remains above `2 kHz` at idle).
+  - Set `Exhaust rasp` (`grit`) and `Scrape and rattle` (`metal`) sliders to default **`0`** (optional only, and skipped when off to save CPU).
+  - Overhauled redline presence from `~3,500 rpm` up: nearly `3×` signal level at `8,800 rpm`, tearing edge/harmonic bite (`1–4 kHz`), short pit-wall `ConvolverNode` reverb, and `WaveShaper` soft ceiling instead of squashing dynamics.
+  - Firing rate note: 6-rotor fires **`880 Hz @ 8,800 rpm`** vs. `~600 Hz` for a 4-rotor at `9,000 rpm`, so it naturally reads higher and smoother than a 4-rotor clip.
+- **Overboost cut toggle (`boostCut`):** Added to `REAL` realism options/presets.
+
 ---
 
 ## 3. Deferred / Future Revisions
-- **Bridge & peripheral ports** (`brap` idle & overlap tuning).
+- **Sound engine upgrades (inspired by [`Meenic/firing-order`](https://github.com/Meenic/firing-order)):**
+  - Multi-section acoustic-impedance pipe junctions (`Z = ρ·c / S`) and optional X-pipe coupling between banks.
+  - Inject afterfire/anti-lag bangs directly into the collector junction pressure so pops resonate through the pipe.
+  - Dedicated intake waveguide (`duct` + runners) for peripheral/bridge-port induction roar.
+  - Higher simulation sample rate (`48 kHz` vs `24 kHz`) and `"stu-tu-tu"` compressor surge envelope.
 - **Vehicle integration & challenges** (after simulator core).
 - **`2040 EGGi Fukurou – 1 of 1` (`RF45H-PTT` H2 draft):** Independent concept (4.5 L flat twin-bank 6-rotor, compressed H2, `'Talon'` twin e-VGT, `1,680 bhp @ 10,000 rpm`, `1,250 kg` graphene MR). Kept separate for a future hydrogen module (volumetric intake displacement + tank sizing critique: ~1.8 kg/min flat-out = ~3 min per 5–6 kg tank; polycarbonate softens ~150 °C; `48:52` bias → `~42:58`; *fukurou* = earless owl vs. *mimizuku* / *menfukurou*).
